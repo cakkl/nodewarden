@@ -9,7 +9,7 @@ import NotFoundPage from '@/components/NotFoundPage';
 import type { AdminBackupImportResponse, AdminBackupRunResponse, AdminBackupSettings, RemoteBackupBrowserResponse } from '@/lib/api/backup';
 import type { AuditLogFilters } from '@/lib/api/admin';
 import type { CiphersImportPayload } from '@/lib/api/vault';
-import type { EmailVerificationStatus } from '@/lib/api/auth';
+import type { EmailChangeStatus, EmailVerificationStatus } from '@/lib/api/auth';
 import { t } from '@/lib/i18n';
 import type { AccountPasskeyCredential, AdminInvite, AdminUser, AuditLogListResult, AuditLogSettings, AuthRequest, AuthorizedDevice, Cipher, CustomEquivalentDomain, DomainRules, Folder as VaultFolder, MailPreferences, MailPreferencesUpdate, MailSettings, MailSettingsInput, MailTestResult, Profile, Send, SendDraft, SessionState, TwoFactorPasskeySettings, VaultDraft, YubiKeyOtpSettings } from '@/lib/types';
 import type { ExportRequest } from '@/lib/export-formats';
@@ -171,6 +171,11 @@ export interface AppMainRoutesProps {
   onLoadEmailVerification: () => Promise<EmailVerificationStatus>;
   onSendEmailVerificationCode: () => Promise<unknown>;
   onSubmitEmailVerificationCode: (code: string) => Promise<void>;
+  /** 邮箱地址变更：状态 / 第一步发码 / 第二步确认（会强制重新登录）。 */
+  onLoadEmailChange: () => Promise<EmailChangeStatus>;
+  onChangeEmailRequestCode: (newEmail: string, password: string) => Promise<{ expiresAt: string | null }>;
+  onChangeEmailConfirm: (newEmail: string, password: string, code: string) => Promise<void>;
+  onChangeEmailCancel: () => Promise<void>;
   /** 邮箱验证状态与邮件配置：启动查询提供（首帧即正确）；`null` = 还没拿到。 */
   emailVerification?: EmailVerificationStatus | null;
   mailSettings?: MailSettings | null;
@@ -217,6 +222,8 @@ export interface AppMainRoutesProps {
   onDeleteAllInvites: () => Promise<void>;
   onToggleUserStatus: (userId: string, status: 'active' | 'banned') => Promise<void>;
   onDeleteUser: (userId: string) => Promise<void>;
+  onPresetUserEmail: (userId: string, newEmail: string, masterPassword: string) => Promise<{ newEmail: string; code: string; expiresAt: string }>;
+  onCancelUserEmailPreset: (userId: string) => Promise<void>;
   onDeleteInvite: (code: string) => Promise<void>;
   onLoadAuditLogs: (filters: AuditLogFilters) => Promise<AuditLogListResult>;
   onLoadAuditLogSettings: () => Promise<AuditLogSettings>;
@@ -409,6 +416,10 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
                 onLoadEmailVerification={props.onLoadEmailVerification}
                 onSendEmailVerificationCode={props.onSendEmailVerificationCode}
                 onSubmitEmailVerificationCode={props.onSubmitEmailVerificationCode}
+                onLoadEmailChange={props.onLoadEmailChange}
+                onChangeEmailRequestCode={props.onChangeEmailRequestCode}
+                onChangeEmailConfirm={props.onChangeEmailConfirm}
+                onChangeEmailCancel={props.onChangeEmailCancel}
                 emailVerification={props.emailVerification}
                 mailSettings={props.mailSettings}
                 onRefreshEmailVerification={props.onRefreshEmailVerification}
@@ -578,6 +589,8 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
               onDeleteAllInvites={props.onDeleteAllInvites}
               onToggleUserStatus={props.onToggleUserStatus}
               onDeleteUser={props.onDeleteUser}
+              onPresetUserEmail={props.onPresetUserEmail}
+              onCancelUserEmailPreset={props.onCancelUserEmailPreset}
               onDeleteInvite={props.onDeleteInvite}
             />
           </Suspense>

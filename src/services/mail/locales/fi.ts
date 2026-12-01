@@ -59,6 +59,14 @@ const fi: MailCopy = {
     expiresLabel: 'Koodi vanhenee',
     outro: 'Jos et pyytänyt tätä, voit jättää viestin huomiotta.',
   },
+  emailChange: {
+    subject: 'Vahvista uusi NodeWarden-sähköpostiosoitteesi',
+    heading: 'Vahvista uusi sähköpostiosoite',
+    intro: 'Syötä tämä koodi NodeWardenissa, niin tilisi sähköpostiosoite vaihdetaan tähän osoitteeseen.',
+    codeLabel: 'Vahvistuskoodi',
+    expiresLabel: 'Koodi vanhenee',
+    outro: 'Jos et pyytänyt muutosta, jätä viesti huomiotta: mitään ei muuteta ja nykyinen osoitteesi säilyy käytössä.',
+  },
   notifications: {
     subject: 'Tietoturvailmoitus: {event}',
     heading: 'Tietoturvailmoitus: {event}',
@@ -87,6 +95,7 @@ const fi: MailCopy = {
       web: 'Web',
     },
     events: {
+      email_changed: 'sähköpostiosoite vaihdettu',
       two_step_enabled: 'Kaksivaiheinen kirjautuminen otettu käyttöön',
       two_step_disabled: 'Kaksivaiheinen kirjautuminen poistettu käytöstä',
       two_step_recovery_used: 'Kaksivaiheisen kirjautumisen palautuskoodia käytetty',

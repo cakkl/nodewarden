@@ -203,6 +203,51 @@ export function renderVerificationMail(
   };
 }
 
+/**
+ * 邮箱变更验证码：收件人是**新**地址（唯一允许发往「尚未验证地址」的邮件）。
+ *
+ * 与 `verification` 分开：后者验证当前邮箱归属，本函证明新地址属于你。
+ * 管理员预置路径**不发本邮件** —— 码由管理员线下交付。
+ */
+export function renderChangeEmailMail(
+  copy: MailCopy,
+  input: VerificationMailInput,
+  context: MailRenderContext = {}
+): RenderedMail {
+  const expiresAt = formatMailTime(input.expiresAt, context.timezone);
+  const expiryLine = `${copy.emailChange.expiresLabel} ${expiresAt}`;
+  const preferencesNote = preferencesNoteFor(copy, context.preferencesUnset);
+
+  return {
+    subject: copy.emailChange.subject,
+    html: renderMailLayout({
+      brand: copy.brand,
+      lang: context.locale,
+      heading: copy.emailChange.heading,
+      bodyHtml:
+        mailParagraph(copy.emailChange.intro) +
+        mailCodeBlock(copy.emailChange.codeLabel, input.code) +
+        mailParagraph(expiryLine, { muted: true }) +
+        mailParagraph(copy.emailChange.outro, { muted: true }) +
+        (preferencesNote ? mailParagraph(preferencesNote, { muted: true }) : ''),
+      footer: copy.footer,
+    }),
+    text: [
+      copy.emailChange.heading,
+      '',
+      copy.emailChange.intro,
+      '',
+      `${copy.emailChange.codeLabel}: ${input.code}`,
+      expiryLine,
+      '',
+      copy.emailChange.outro,
+      ...(preferencesNote ? ['', preferencesNote] : []),
+      '',
+      copy.footer,
+    ].join('\n'),
+  };
+}
+
 /** 邮件两步登录的登录挑战码。与验证码邮件同构，但文案与语义不同（登录 vs 验证邮箱归属）。 */
 export function renderTwoFactorMail(
   copy: MailCopy,

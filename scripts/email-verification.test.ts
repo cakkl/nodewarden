@@ -259,7 +259,7 @@ test('邮件未配置时发码返回 503，且不写入验证码', async () => {
   assert.equal(row.count, 0);
 });
 
-test('请求体里带别的邮箱会被拒绝（本服务器不支持改邮箱）', async () => {
+test('请求体里带别的邮箱会被拒绝（本端点只验证当前地址）', async () => {
   const { user, env } = await setup();
   const resp = await handleSendEmailVerificationCode(
     post('/api/accounts/email-verification/send', { email: 'other@example.test' }),

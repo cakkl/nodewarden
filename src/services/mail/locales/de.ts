@@ -59,6 +59,14 @@ const de: MailCopy = {
     expiresLabel: 'Dieser Code läuft ab am',
     outro: 'Wenn Sie das nicht angefordert haben, können Sie diese Nachricht ignorieren.',
   },
+  emailChange: {
+    subject: 'Neue NodeWarden-E-Mail-Adresse bestätigen',
+    heading: 'Neue E-Mail-Adresse bestätigen',
+    intro: 'Geben Sie diesen Code in NodeWarden ein, um die E-Mail-Adresse Ihres Kontos auf diese Adresse zu ändern.',
+    codeLabel: 'Bestätigungscode',
+    expiresLabel: 'Dieser Code läuft ab am',
+    outro: 'Wenn Sie die Änderung nicht angefordert haben, ignorieren Sie diese Nachricht: Es ändert sich nichts, Ihre bisherige Adresse bleibt aktiv.',
+  },
   notifications: {
     subject: 'Sicherheitshinweis: {event}',
     heading: 'Sicherheitshinweis: {event}',
@@ -87,6 +95,7 @@ const de: MailCopy = {
       web: 'Web',
     },
     events: {
+      email_changed: 'E-Mail-Adresse geändert',
       two_step_enabled: 'Zwei-Faktor-Anmeldung aktiviert',
       two_step_disabled: 'Zwei-Faktor-Anmeldung deaktiviert',
       two_step_recovery_used: 'Wiederherstellungscode für die Zwei-Faktor-Anmeldung verwendet',

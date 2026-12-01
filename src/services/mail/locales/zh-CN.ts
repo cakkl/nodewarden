@@ -59,6 +59,14 @@ const zhCN: MailCopy = {
     expiresLabel: '验证码有效期至',
     outro: '如果这不是您发起的，可忽略本邮件。',
   },
+  emailChange: {
+    subject: '确认您的 NodeWarden 新邮箱地址',
+    heading: '确认新邮箱地址',
+    intro: '请在 NodeWarden 输入下面的验证码，把账户邮箱改为本地址。',
+    codeLabel: '验证码',
+    expiresLabel: '验证码到期时间',
+    outro: '如果您没有申请修改邮箱，请忽略本邮件：账户不会有任何变化，原邮箱继续生效。',
+  },
   notifications: {
     subject: '安全提醒：{event}',
     heading: '安全提醒：{event}',
@@ -87,6 +95,7 @@ const zhCN: MailCopy = {
       web: '网页',
     },
     events: {
+      email_changed: '邮箱地址已变更',
       two_step_enabled: '两步登录已开启',
       two_step_disabled: '两步登录已关闭',
       two_step_recovery_used: '使用了恢复码登录',

@@ -80,6 +80,22 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- 邮箱地址变更的待确认记录。user_id 作主键 ⇒ 每用户同时只有一个待确认的新地址。
+-- kind='self' 是用户自助（发码到新地址，15 分钟）；'admin' 是管理员预置（**不发信**，72 小时，
+-- 由用户凭原密码确认）。两种都靠 code_hash 校验，哈希里混了 user_id + new_email，
+-- 防止把 A 的码拿到 B 名下、或发码后又换目标地址重放。
+CREATE TABLE IF NOT EXISTS email_changes (
+  user_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  new_email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- 邮件两步登录的登录挑战码。与 email_verification_tokens **分开存**：
 -- 后者表示「验证邮箱归属」，本表表示「登录挑战」，复用会互相覆盖。
 -- user_id 作主键 ⇒ 每个用户同时只有一个待用码（新码覆盖旧码）。

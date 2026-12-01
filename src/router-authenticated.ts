@@ -98,6 +98,12 @@ import {
 } from './handlers/attachments';
 import { handleDeleteAllDevices } from './handlers/devices';
 import { handleAuthenticatedDeviceRoute } from './router-devices';
+import {
+  handleCancelMyEmailChange,
+  handleGetEmailChangeStatus,
+  handlePostEmail,
+  handlePostEmailToken,
+} from './handlers/account-email-change';
 import { handleAdminRoute } from './router-admin';
 import { handleGetDomains, handleUpdateDomains } from './handlers/domains';
 import {
@@ -144,17 +150,25 @@ export async function handleAuthenticatedRoute(
     return unsupportedResponse('KDF changes are not supported by this server.');
   }
 
-  // ⚠️ 官方「改邮箱」流程的两个端点。本站**不支持改邮箱**（`users.email` 只在注册时写入），
-  // 必须**明确拒绝**：官方 `/accounts/email-token` 传的是 `newEmail`，若落到我们
-  // 「给当前邮箱发验证码」的实现上，会**静默给旧地址发一枚码**（无报错、行为错位）。
-  const changeEmailPaths = new Set([
-    '/api/accounts/email-token',
-    '/accounts/email-token',
-    '/api/accounts/email',
-    '/accounts/email',
-  ]);
-  if (changeEmailPaths.has(path) && (method === 'POST' || method === 'PUT')) {
-    return unsupportedResponse('Changing the email address is not supported by this server.');
+  // 官方「改邮箱」两步流程。语义必须严格按官方：第一步给**新邮箱**发码，第二步落库。
+  // ⚠️ 这两个路径曾是 501 桩 —— 万一回退成「给当前邮箱发码」的实现，就会**静默发错地址**，
+  // 所以 `scripts/email-endpoint-paths.test.ts` 钉的是「收件人必须是 newEmail」而不是「必须 501」。
+  if (path === '/api/accounts/email-token' || path === '/accounts/email-token') {
+    if (method === 'POST' || method === 'PUT') return handlePostEmailToken(request, env, currentUser);
+    return errorResponse('Method not allowed', 405);
+  }
+
+  if (path === '/api/accounts/email' || path === '/accounts/email') {
+    if (method === 'POST' || method === 'PUT') return handlePostEmail(request, env, currentUser);
+    return errorResponse('Method not allowed', 405);
+  }
+
+  // 待确认状态（自家前端首帧用；不塞进 `/sync`、`/profile` 热路径）。
+  if (path === '/api/accounts/email-change') {
+    if (method === 'GET') return handleGetEmailChangeStatus(request, env, currentUser);
+    // 用户自己放弃待确认的新邮箱（管理员预置的码可能是线下交付的，用户有杻不换）。
+    if (method === 'DELETE') return handleCancelMyEmailChange(request, env, currentUser);
+    return errorResponse('Method not allowed', 405);
   }
 
   const mailBackedAccountPaths = new Set([

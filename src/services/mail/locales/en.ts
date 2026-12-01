@@ -24,7 +24,8 @@ export type NotificationEventKey =
   | 'new_sign_in'
   | 'two_step_recovery_created'
   | 'passkey_created'
-  | 'passkey_deleted';
+  | 'passkey_deleted'
+  | 'email_changed';
 
 export interface MailCopy {
   /** 邮件顶部与页脚显示的产品名 */
@@ -97,6 +98,18 @@ export interface MailCopy {
    * 敏感操作的二次确认。与 `twoFactor` 分开 —— 用户不是在登录。
    */
   userVerification: {
+    subject: string;
+    heading: string;
+    intro: string;
+    codeLabel: string;
+    expiresLabel: string;
+    outro: string;
+  };
+  /**
+   * 邮箱地址变更：码发给**新**地址（或由管理员线下交付）。
+   * 与 `verification` 分开：那个验证的是**当前**地址，本函证明的是**新**地址属于你。
+   */
+  emailChange: {
     subject: string;
     heading: string;
     intro: string;
@@ -224,6 +237,14 @@ const en: MailCopy = {
     expiresLabel: 'This code expires at',
     outro: 'If you did not request this, you can ignore this message.',
   },
+  emailChange: {
+    subject: 'Confirm your new NodeWarden email address',
+    heading: 'Confirm your new email address',
+    intro: 'Enter this code in NodeWarden to finish changing the email address on your account to this address.',
+    codeLabel: 'Verification code',
+    expiresLabel: 'This code expires at',
+    outro: 'If you did not ask to change your email address, ignore this message: nothing changes and your current address stays in use.',
+  },
   notifications: {
     subject: 'Security alert: {event}',
     heading: 'Security alert: {event}',
@@ -253,6 +274,7 @@ const en: MailCopy = {
       web: 'Web',
     },
     events: {
+      email_changed: 'email address changed',
       two_step_enabled: 'Two-step login turned on',
       two_step_disabled: 'Two-step login turned off',
       two_step_recovery_used: 'Two-step login recovery code used',

@@ -59,6 +59,14 @@ const it: MailCopy = {
     expiresLabel: 'Questo codice scade il',
     outro: 'Se non hai richiesto tu questa operazione, ignora questo messaggio.',
   },
+  emailChange: {
+    subject: 'Conferma il nuovo indirizzo email NodeWarden',
+    heading: 'Conferma il nuovo indirizzo email',
+    intro: 'Inserisci questo codice in NodeWarden per cambiare l’indirizzo email del tuo account con questo indirizzo.',
+    codeLabel: 'Codice di verifica',
+    expiresLabel: 'Questo codice scade il',
+    outro: 'Se non hai richiesto il cambio, ignora questo messaggio: non verrà modificato nulla e il tuo indirizzo attuale resterà in uso.',
+  },
   notifications: {
     subject: 'Avviso di sicurezza: {event}',
     heading: 'Avviso di sicurezza: {event}',
@@ -87,6 +95,7 @@ const it: MailCopy = {
       web: 'Web',
     },
     events: {
+      email_changed: 'indirizzo email modificato',
       two_step_enabled: 'Verifica in due passaggi attivata',
       two_step_disabled: 'Verifica in due passaggi disattivata',
       two_step_recovery_used: 'Codice di recupero della verifica in due passaggi utilizzato',

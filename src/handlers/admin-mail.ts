@@ -9,7 +9,7 @@ import type { Env, User } from '../types';
 import { jsonResponse, errorResponse, tooManyRequestsResponse } from '../utils/response';
 import { StorageService } from '../services/storage';
 import { auditRequestMetadata, writeAuditEvent } from '../services/audit-events';
-import { claimConfigValue } from '../services/storage-config-repo';
+import { claimConfigValue, releaseConfigValue } from '../services/storage-config-repo';
 import { requireMasterPasswordHash } from './admin';
 import {
   MAIL_TEST_THROTTLE_CONFIG_KEY,
@@ -62,9 +62,12 @@ async function writeAdminMailAudit(
 }
 
 /**
- * 把 SMTP 失败翻成 HTTP 响应。回结构化字段（`smtpStage` / `smtpCode` / `timedOut`）
+ * 把 SMTP 失败翻成 HTTP 响应。结构化字段（`smtpStage` / `smtpCode` / `timedOut`）
  * 供前端映射文案 —— 服务器回复里的 5xx 详情是动态的，`translateServerError` 匹配不上。
- * 用 502：语义上是上游 SMTP 拒绝/不可用。
+ *
+ * ⚠️ 一律 400，不能是 5xx：前端 `authedFetch` 会把 5xx 当临时故障自动重发 3 次，
+ * 而发信**不幂等**（超时那一刻信可能已投出），重发就是重复发信；认证被拒这类
+ * 确定性失败重试也只是白握三次手。想重试由用户自己点。
  */
 export function smtpFailureResponse(error: SmtpDeliveryError): Response {
   return jsonResponse(
@@ -77,7 +80,7 @@ export function smtpFailureResponse(error: SmtpDeliveryError): Response {
       ErrorModel: { Message: error.message, Object: 'error' },
       Object: 'error',
     },
-    502
+    400
   );
 }
 
@@ -133,10 +136,18 @@ export async function handleAdminUpdateMailSettings(
 /** 测试发信的最小间隔（与 `scripts/` 里对外文案一致）。 */
 const ADMIN_MAIL_TEST_COOLDOWN_MS = 10_000;
 
-/** 同一个 10 秒窗口内只允许发一次测试邮件，避免被脚本刷额度。 */
-async function claimMailTestSlot(db: D1Database): Promise<boolean> {
+/**
+ * 同一个 10 秒窗口内只允许发一次测试邮件，避免被脚本刷额度。
+ * 返回本次认领的窗口值（归还时要拿它比对），抢不到返回 `null`。
+ */
+async function claimMailTestSlot(db: D1Database): Promise<string | null> {
   const bucket = String(Math.floor(Date.now() / ADMIN_MAIL_TEST_COOLDOWN_MS));
-  return claimConfigValue(db, MAIL_TEST_THROTTLE_CONFIG_KEY, bucket);
+  return (await claimConfigValue(db, MAIL_TEST_THROTTLE_CONFIG_KEY, bucket)) ? bucket : null;
+}
+
+/** 发信失败时归还窗口：让用户改对配置后能**立刻**重试，而不是撞自己的冷却。 */
+async function releaseMailTestSlot(db: D1Database, bucket: string): Promise<void> {
+  await releaseConfigValue(db, MAIL_TEST_THROTTLE_CONFIG_KEY, bucket);
 }
 
 /** 当前窗口还剩多少秒（用于 429 的 `Retry-After`）。 */
@@ -145,11 +156,8 @@ function mailTestRetryAfterSeconds(): number {
 }
 
 /**
- * 发送测试邮件。配置取自**请求体**而非已保存的值 —— 界面要求「先测试通过才能保存」，
- * 所以测试必须能针对尚未落库的表单值。口令留空时沿用已保存的那份。
- *
- * 不要求主密码（只有保存才需要）：测试只会给操作者**自己**的邮箱发一封信，
- * 且已经登录的管理员本就具备修改该配置的权限；靠节流窗口防刷即可。
+ * 发送测试邮件。配置取自**请求体**而非已保存值 —— 界面要求「先测试通过才能保存」，
+ * 口令留空时沿用已保存的那份。不要求主密码：只给操作者自己发信，靠节流窗口防刷。
  */
 // POST /api/admin/mail/settings/test
 export async function handleAdminSendTestMail(
@@ -158,10 +166,6 @@ export async function handleAdminSendTestMail(
   actorUser: User
 ): Promise<Response> {
   if (!isAdmin(actorUser)) return errorResponse('Forbidden', 403);
-
-  if (!(await claimMailTestSlot(env.DB))) {
-    return tooManyRequestsResponse('Sending test emails is limited to once every 10 seconds', mailTestRetryAfterSeconds());
-  }
 
   const body = await readJsonBody(request);
 
@@ -186,6 +190,13 @@ export async function handleAdminSendTestMail(
 
   const recipient = String(actorUser.email || '').trim();
   if (!recipient) return errorResponse('The acting administrator has no email address', 400);
+
+  // 限流放在**所有本地校验之后**：配置填错 / 没收件人这类失败不消耗名额，
+  // 否则用户修一下再点，看到的是自己的冷却窗口而不是「刚才到底哪错了」。
+  const slot = await claimMailTestSlot(env.DB);
+  if (!slot) {
+    return tooManyRequestsResponse('Sending test emails is limited to once every 10 seconds', mailTestRetryAfterSeconds());
+  }
 
   const connection = {
     host: input.host,
@@ -232,6 +243,8 @@ export async function handleAdminSendTestMail(
     });
   } catch (error) {
     if (error instanceof SmtpDeliveryError) {
+      // 没发出去 ⇒ 归还名额：改成对的密码 / 端口后能立刻重试。
+      await releaseMailTestSlot(env.DB, slot).catch(() => undefined);
       // 只记环节与状态码，绝不记凭据或 AUTH 载荷
       console.warn('Mail test failed', {
         host: connection.host,

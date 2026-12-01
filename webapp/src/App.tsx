@@ -11,6 +11,7 @@ import PublicSendPage from '@/components/PublicSendPage';
 import JwtWarningPage from '@/components/JwtWarningPage';
 import {
   createAuthedFetch,
+  getEmailChangeStatus,
   getEmailVerificationStatus,
   sendEmailVerificationCode,
   submitEmailVerificationCode,
@@ -2488,6 +2489,12 @@ export default function App() {
     onLoadEmailVerification: () => getEmailVerificationStatus(authedFetch),
     onSendEmailVerificationCode: () => sendEmailVerificationCode(authedFetch),
     onSubmitEmailVerificationCode: (code: string) => submitEmailVerificationCode(authedFetch, code),
+    onLoadEmailChange: () => getEmailChangeStatus(authedFetch),
+    onChangeEmailRequestCode: (newEmail: string, password: string) =>
+      accountSecurityActions.requestEmailChangeCode(newEmail, password),
+    onChangeEmailConfirm: (newEmail: string, password: string, code: string) =>
+      accountSecurityActions.confirmEmailChange(newEmail, password, code),
+    onChangeEmailCancel: accountSecurityActions.cancelEmailChange,
     onListAccountPasskeys: accountSecurityActions.listAccountPasskeys,
     onCreateAccountPasskey: accountSecurityActions.createAccountPasskey,
     onEnableAccountPasskeyDirectUnlock: accountSecurityActions.enableAccountPasskeyDirectUnlock,
@@ -2526,6 +2533,8 @@ export default function App() {
     onDeleteAllInvites: adminActions.deleteAllInvites,
     onToggleUserStatus: adminActions.toggleUserStatus,
     onDeleteUser: adminActions.deleteUser,
+    onPresetUserEmail: adminActions.presetUserEmail,
+    onCancelUserEmailPreset: adminActions.cancelUserEmailPreset,
     onDeleteInvite: adminActions.deleteInvite,
     onLoadAuditLogs: (filters: AuditLogFilters) => listAuditLogs(authedFetch, filters),
     onLoadAuditLogSettings: () => getAuditLogSettings(authedFetch),

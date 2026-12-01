@@ -6,7 +6,9 @@
  * POST /api/accounts/email-verification/confirm      提交验证码
  *
  * 只处理**当前账户自己的**邮箱。请求体里若带了一个不同的邮箱，直接拒绝而不是静默忽略：
- * 本服务器不支持改邮箱，忽略会让调用方以为改成功了。
+ * 本端点只验证「当前地址属于你」，改地址要走官方两步流程
+ *（`POST /accounts/email-token` → `POST /accounts/email`，见 `account-email-change.ts`），
+ * 忽略会让调用方以为改成功了。
  *
  * 验证成功后 `users.email_verified` 置 1，之后才允许接收安全通知邮件。
  * 未验证不阻断登录/同步，只在界面上提示。
@@ -127,7 +129,7 @@ export async function handleSendEmailVerificationCode(
   const body = await readJsonBody(request);
   const requestedEmail = String(body.email ?? '').trim();
   if (requestedEmail && requestedEmail.toLowerCase() !== email.toLowerCase()) {
-    return errorResponse('This server does not support changing the account email address', 409);
+    return errorResponse('Use the change email flow to change the account email address', 409);
   }
 
   // 一次读配置同时拿到「是否开启」与连接参数，避免 resolveMailConnection 再查一遍

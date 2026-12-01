@@ -1686,6 +1686,20 @@ export function createDemoMainRoutesProps(base: AppMainRoutesProps, notify: Noti
     },
     onChangePassword: readonly,
     onSavePasswordHint: readonly,
+    // 演示模式没有后端：邮箱变更三步都只提示只读；状态用演示数据（已验证、可自助）。
+    onLoadEmailChange: async () => ({
+      email: DEMO_PROFILE.email,
+      emailVerified: true,
+      mailAvailable: true,
+      canSelfService: true,
+      pending: null,
+    }),
+    onChangeEmailRequestCode: async () => {
+      await readonly();
+      return { expiresAt: null };
+    },
+    onChangeEmailConfirm: readonly,
+    onChangeEmailCancel: readonly,
     onEnableTotp: readonly,
     onOpenDisableTotp: readonlyVoid,
     // 演示模式没有后端。这个接口必须就地返回一把固定的合法密钥：
@@ -1824,6 +1838,12 @@ export function createDemoMainRoutesProps(base: AppMainRoutesProps, notify: Noti
       state.setUsers((prev) => prev.filter((user) => user.id !== userId));
       notify('success', t('txt_user_deleted'));
     },
+    // 管理员预置邮箱在演示模式下只提示只读（一次性码依赖真实服务端）。
+    onPresetUserEmail: async () => {
+      await readonly();
+      return { newEmail: 'preset@example.com', code: '000000', expiresAt: '' };
+    },
+    onCancelUserEmailPreset: readonly,
     onDeleteInvite: async (code) => {
       state.setInvites((prev) => prev.filter((invite) => invite.code !== code));
       notify('success', t('txt_invite_deleted'));
