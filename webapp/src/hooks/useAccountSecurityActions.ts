@@ -1,6 +1,9 @@
 import { useMemo } from 'preact/hooks';
 import {
   changeMasterPassword,
+  cancelEmailChange as cancelEmailChangeApi,
+  confirmEmailChange as confirmEmailChangeApi,
+  requestEmailChangeCode,
   bootstrapYubiKeyOtpApiCredentials,
   deleteAllAuthorizedDevices,
   deleteAuthorizedDevice,
@@ -157,6 +160,40 @@ export default function useAccountSecurityActions(options: UseAccountSecurityAct
         } catch (error) {
           onNotify('error', error instanceof Error ? error.message : t('txt_save_profile_failed'));
         }
+      },
+
+      async requestEmailChangeCode(newEmail: string, password: string) {
+        if (!profile) throw new Error(t('txt_profile_unavailable'));
+        if (!newEmail.trim() || !password) throw new Error(t('txt_current_new_password_is_required'));
+        return requestEmailChangeCode(authedFetch, {
+          currentEmail: profile.email,
+          newEmail,
+          password,
+          kdfIterations: defaultKdfIterations,
+        });
+      },
+
+      async cancelEmailChange() {
+        await cancelEmailChangeApi(authedFetch);
+        onNotify('success', t('txt_change_email_cancelled'));
+      },
+
+      async confirmEmailChange(newEmail: string, password: string, code: string) {
+        if (!profile) throw new Error(t('txt_profile_unavailable'));
+        if (!newEmail.trim() || !password || !code.trim()) {
+          throw new Error(t('txt_current_new_password_is_required'));
+        }
+        await confirmEmailChangeApi(authedFetch, {
+          currentEmail: profile.email,
+          newEmail,
+          password,
+          code,
+          profileKey: profile.key,
+          kdfIterations: defaultKdfIterations,
+        });
+        onNotify('success', t('txt_change_email_success'));
+        // 服务端已轮换安全戳并清空 refresh token ⇒ 必须重新登录（旧会话已不可用）。
+        onLogoutNow();
       },
 
       async enableTotp(secret: string, token: string, masterPassword: string) {

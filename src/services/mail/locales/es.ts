@@ -59,6 +59,14 @@ const es: MailCopy = {
     expiresLabel: 'Este código caduca el',
     outro: 'Si no lo has solicitado, puedes ignorar este mensaje.',
   },
+  emailChange: {
+    subject: 'Confirma tu nueva dirección de correo de NodeWarden',
+    heading: 'Confirma tu nueva dirección de correo',
+    intro: 'Introduce este código en NodeWarden para cambiar la dirección de correo de tu cuenta a esta dirección.',
+    codeLabel: 'Código de verificación',
+    expiresLabel: 'Este código caduca el',
+    outro: 'Si no solicitaste el cambio, ignora este mensaje: no se modificará nada y tu dirección actual seguirá en uso.',
+  },
   notifications: {
     subject: 'Aviso de seguridad: {event}',
     heading: 'Aviso de seguridad: {event}',
@@ -87,6 +95,7 @@ const es: MailCopy = {
       web: 'Web',
     },
     events: {
+      email_changed: 'dirección de correo cambiada',
       two_step_enabled: 'Verificación en dos pasos activada',
       two_step_disabled: 'Verificación en dos pasos desactivada',
       two_step_recovery_used: 'Código de recuperación de la verificación en dos pasos utilizado',

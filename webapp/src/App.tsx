@@ -11,6 +11,7 @@ import PublicSendPage from '@/components/PublicSendPage';
 import JwtWarningPage from '@/components/JwtWarningPage';
 import {
   createAuthedFetch,
+  getEmailChangeStatus,
   getEmailVerificationStatus,
   sendEmailVerificationCode,
   submitEmailVerificationCode,
@@ -267,6 +268,12 @@ export default function App() {
     hint: null,
   });
   const [inviteCodeFromUrl, setInviteCodeFromUrl] = useState(initialInviteCode);
+  // 深链 `#/recover-2fa` ⇒ 归一化成 `/login?recover=1`：登录弹出两步验证时直接进「恢复码」。
+  const [recoverIntent, setRecoverIntent] = useState<boolean>(() => (
+    typeof window === 'undefined'
+      ? false
+      : new URLSearchParams(window.location.search).get('recover') === '1'
+  ));
   const [unlockPassword, setUnlockPassword] = useState('');
   const [pendingTotp, setPendingTotp] = useState<PendingTotp | null>(null);
   const [emailCodeResending, setEmailCodeResending] = useState(false);
@@ -638,6 +645,16 @@ export default function App() {
     };
   }, [lockedSessionRefreshError, phase]);
 
+  /** 用掉 `?recover=1` 后把它从地址栏摘掉，免得刷新 / 重新登录时又被当成「用恢复码」。 */
+  function clearRecoverIntent(): void {
+    setRecoverIntent(false);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('recover')) return;
+    url.searchParams.delete('recover');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+  }
+
   async function finalizeLogin(login: CompletedLogin) {
     loginScopedBackupRepairAuthRef.current =
       login.session.accessToken && (login.freshMasterPasswordHash || login.freshUserVerificationToken)
@@ -660,6 +677,7 @@ export default function App() {
     setTotpCode('');
     setPasskeyPassword('');
     setUnlockPassword('');
+    clearRecoverIntent();
     setPhase('app');
     if (location === ROUTES.home || location === ROUTES.login || location === ROUTES.register || location === ROUTES.lock) {
       navigate(ROUTES.vault);
@@ -2488,6 +2506,12 @@ export default function App() {
     onLoadEmailVerification: () => getEmailVerificationStatus(authedFetch),
     onSendEmailVerificationCode: () => sendEmailVerificationCode(authedFetch),
     onSubmitEmailVerificationCode: (code: string) => submitEmailVerificationCode(authedFetch, code),
+    onLoadEmailChange: () => getEmailChangeStatus(authedFetch),
+    onChangeEmailRequestCode: (newEmail: string, password: string) =>
+      accountSecurityActions.requestEmailChangeCode(newEmail, password),
+    onChangeEmailConfirm: (newEmail: string, password: string, code: string) =>
+      accountSecurityActions.confirmEmailChange(newEmail, password, code),
+    onChangeEmailCancel: accountSecurityActions.cancelEmailChange,
     onListAccountPasskeys: accountSecurityActions.listAccountPasskeys,
     onCreateAccountPasskey: accountSecurityActions.createAccountPasskey,
     onEnableAccountPasskeyDirectUnlock: accountSecurityActions.enableAccountPasskeyDirectUnlock,
@@ -2526,6 +2550,8 @@ export default function App() {
     onDeleteAllInvites: adminActions.deleteAllInvites,
     onToggleUserStatus: adminActions.toggleUserStatus,
     onDeleteUser: adminActions.deleteUser,
+    onPresetUserEmail: adminActions.presetUserEmail,
+    onCancelUserEmailPreset: adminActions.cancelUserEmailPreset,
     onDeleteInvite: adminActions.deleteInvite,
     onLoadAuditLogs: (filters: AuditLogFilters) => listAuditLogs(authedFetch, filters),
     onLoadAuditLogSettings: () => getAuditLogSettings(authedFetch),
@@ -2695,6 +2721,7 @@ export default function App() {
           confirm={confirm}
           onCancelConfirm={() => setConfirm(null)}
           pendingTotpOpen={!!pendingTotp}
+          initialRecoveryMode={recoverIntent}
           pendingTotpProviderType={pendingTotp?.providerType ?? 0}
           pendingTotpAvailableProviders={pendingTotp?.availableProviders ?? []}
           totpCode={totpCode}
@@ -2710,6 +2737,7 @@ export default function App() {
             setPendingTotpMode(null);
             setTotpCode('');
             setRememberDevice(true);
+            clearRecoverIntent();
           }}
           totpSubmitting={totpSubmitting}
           onResendEmailCode={() => {

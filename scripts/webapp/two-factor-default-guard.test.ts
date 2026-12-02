@@ -53,8 +53,13 @@ test('登录弹窗：恢复码排在「其他验证方式」最后，且不再�
     '切换入口不能挂在条件后面（会挡住恢复码）'
   );
 
+  // 独立恢复页已删除，不能再作为**页面/路由**复活（否则又出现「点一下就跳走」的入口）。
+  // 但官方客户端的 `#/recover-2fa` 深链必须认出来 —— 它落到登录页、并让弹窗直接进恢复码模式，
+  // 不新增任何页面。所以查的是「有没有独立路由」，不是「文件里出现过这个字符串」。
   const routes = readSource('webapp/src/lib/routes.ts');
-  assert.doesNotMatch(routes, /recover-2fa/, '独立恢复页已删除：路由不能复活（否则又会出现「点一下就跳走」的入口）');
+  assert.doesNotMatch(routes, /recover:\s*'/i, '不要新增独立恢复码路由（深链只能落到 /login）');
+  const mainRoutes = readSource('webapp/src/components/AppMainRoutes.tsx');
+  assert.doesNotMatch(mainRoutes, /recover-2fa|RecoveryPage/i, '不要注册独立恢复码页面');
 });
 
 test('登录弹窗：使用恢复码前必须有红字警告与二次确认', () => {

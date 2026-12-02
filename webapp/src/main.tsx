@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { initI18n } from './lib/i18n';
 import { registerNodeWardenServiceWorker } from './lib/pwa';
-import { legacyPublicSendPath } from './lib/routes';
+import { legacyHashPath } from './lib/routes';
 import './tailwind.css';
 
 const queryClient = new QueryClient({
@@ -32,8 +32,8 @@ function renderApp(): void {
 }
 
 void initI18n().finally(() => {
-  // 渲染前先把旧 hash 分享链接换成路径形态，否则它会落到登录页。
-  const legacyPath = legacyPublicSendPath(window.location.hash);
+  // 渲染前把 hash 深链换成路径形态（旧 Send 链接、官方客户端的设置页等），否则会落到首页。
+  const legacyPath = legacyHashPath(window.location.hash);
   if (legacyPath) window.history.replaceState(null, '', legacyPath);
   renderApp();
   registerNodeWardenServiceWorker();

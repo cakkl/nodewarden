@@ -59,6 +59,14 @@ const zhTW: MailCopy = {
     expiresLabel: '驗證碼有效期至',
     outro: '如果這不是您發起的，可忽略本郵件。',
   },
+  emailChange: {
+    subject: '確認您的 NodeWarden 新電子郵件地址',
+    heading: '確認新電子郵件地址',
+    intro: '請在 NodeWarden 輸入下列驗證碼，將帳戶電子郵件改為本地址。',
+    codeLabel: '驗證碼',
+    expiresLabel: '驗證碼到期時間',
+    outro: '如果您沒有申請修改電子郵件，請忽略本郵件：帳戶不會有任何變更，原電子郵件繼續生效。',
+  },
   notifications: {
     subject: '安全提醒：{event}',
     heading: '安全提醒：{event}',
@@ -86,8 +94,7 @@ const zhTW: MailCopy = {
       ieBrowser: 'IE 瀏覽器',
       web: '網頁',
     },
-    events: {
-      two_step_enabled: '兩步驗證已開啟',
+    events: {      email_changed: '電子郵件地址已變更',      two_step_enabled: '兩步驗證已開啟',
       two_step_disabled: '兩步驗證已關閉',
       two_step_recovery_used: '使用了復原碼登入',
       api_key_created: '建立了 API 金鑰',

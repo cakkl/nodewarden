@@ -26,6 +26,9 @@ const BACKEND_EXACT_PATHS = new Set([
   '/accounts/resend-new-device-otp',
   '/accounts/request-otp',
   '/accounts/verify-otp',
+  // 官方「改邮箱」两步流程的裸路径（官方客户端不带 `/api` 前缀）。
+  '/accounts/email-token',
+  '/accounts/email',
   '/two-factor/send-email-login',
   '/two-factor/get-email',
   '/two-factor/email',

@@ -729,6 +729,131 @@ export async function changeMasterPassword(
   if (!resp.ok) throw new Error(await parseErrorMessage(resp, t('txt_change_password_failed')));
 }
 
+export interface PendingEmailChange {
+  newEmail: string;
+  /** `self` = 用户自助（码发到新地址）；`admin` = 管理员预置（码由管理员线下交付）。 */
+  kind: 'self' | 'admin';
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface EmailChangeStatus {
+  email: string;
+  emailVerified: boolean;
+  mailAvailable: boolean;
+  /** 当前邮箱已验证且能发信 ⇒ 可以自助改。 */
+  canSelfService: boolean;
+  pending: PendingEmailChange | null;
+}
+
+async function emailChangeError(resp: Response, fallback: string): Promise<Error> {
+  const body = await parseJson<any>(resp);
+  return createApiError(
+    translateServerError(body?.error_description || body?.error, fallback),
+    resp.status,
+    readRetryAfterSeconds(resp)
+  );
+}
+
+export async function getEmailChangeStatus(authedFetch: AuthedFetch): Promise<EmailChangeStatus> {
+  const resp = await authedFetch('/api/accounts/email-change', { cache: 'no-store' });
+  if (!resp.ok) throw await emailChangeError(resp, t('txt_change_email_failed'));
+  const body = await parseJson<any>(resp);
+  const pending = body?.pending;
+  return {
+    email: String(body?.email ?? ''),
+    emailVerified: body?.emailVerified === true,
+    mailAvailable: body?.mailAvailable === true,
+    canSelfService: body?.canSelfService === true,
+    pending: pending
+      ? {
+          newEmail: String(pending.newEmail ?? ''),
+          kind: pending.kind === 'admin' ? 'admin' : 'self',
+          expiresAt: String(pending.expiresAt ?? ''),
+          createdAt: String(pending.createdAt ?? ''),
+        }
+      : null,
+  };
+}
+
+/**
+ * 第一步：给新邮箱发验证码。
+ *
+ * `masterPasswordHash` 仍用**当前**邮箱当盐 —— 服务端校验的是现有凭据。
+ */
+export async function requestEmailChangeCode(
+  authedFetch: AuthedFetch,
+  args: { currentEmail: string; newEmail: string; password: string; kdfIterations: number }
+): Promise<{ expiresAt: string | null }> {
+  const current = await deriveLoginHash(args.currentEmail, args.password, args.kdfIterations);
+  const resp = await authedFetch('/api/accounts/email-token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      newEmail: args.newEmail.trim().toLowerCase(),
+      masterPasswordHash: current.hash,
+    }),
+  });
+  if (!resp.ok) throw await emailChangeError(resp, t('txt_change_email_failed'));
+  const body = await parseJson<any>(resp);
+  return { expiresAt: body?.expiresAt ?? null };
+}
+
+/**
+ * 放弃待确认的新邮箱（管理员预置或自己发过码都可以）。
+ *
+ * 只删未生效的待确认记录，不涉及任何现有凭据 ⇒ 无需主密码。
+ */
+export async function cancelEmailChange(authedFetch: AuthedFetch): Promise<void> {
+  const resp = await authedFetch('/api/accounts/email-change', { method: 'DELETE' });
+  if (!resp.ok) throw await emailChangeError(resp, t('txt_change_email_failed'));
+}
+
+/**
+ * 第二步：提交码并完成变更。
+ *
+ * 主密钥 = KDF(主密码, **邮箱**)，所以这里必须用**新邮箱**当盐重算：
+ * 否则服务端拿到的哈希/包裹后的 user key 会与「下次登录时算出来的」对不上 ——
+ * 后果是登录失败，或登录成功但保管库解不开。
+ */
+export async function confirmEmailChange(
+  authedFetch: AuthedFetch,
+  args: {
+    currentEmail: string;
+    newEmail: string;
+    password: string;
+    code: string;
+    profileKey: string;
+    kdfIterations: number;
+  }
+): Promise<void> {
+  const nextEmailSalt = args.newEmail.trim().toLowerCase();
+  const current = await deriveLoginHash(args.currentEmail, args.password, args.kdfIterations);
+  const oldEnc = await hkdfExpand(current.masterKey, 'enc', 32);
+  const oldMac = await hkdfExpand(current.masterKey, 'mac', 32);
+  const userSym = await decryptBw(args.profileKey, oldEnc, oldMac);
+  if (userSym.length !== 64) throw new Error('Invalid profile key');
+
+  const nextMasterKey = await pbkdf2(args.password, nextEmailSalt, current.kdfIterations, 32);
+  const nextHash = await pbkdf2(nextMasterKey, args.password, 1, 32);
+  const nextEnc = await hkdfExpand(nextMasterKey, 'enc', 32);
+  const nextMac = await hkdfExpand(nextMasterKey, 'mac', 32);
+  const newKey = await encryptBw(userSym, nextEnc, nextMac);
+
+  const resp = await authedFetch('/api/accounts/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      newEmail: nextEmailSalt,
+      token: args.code.trim(),
+      masterPasswordHash: current.hash,
+      newMasterPasswordHash: bytesToBase64(nextHash),
+      key: newKey,
+    }),
+  });
+  if (!resp.ok) throw await emailChangeError(resp, t('txt_change_email_failed'));
+}
+
 export async function setTotp(
   authedFetch: AuthedFetch,
   payload: { enabled: boolean; token?: string; secret?: string; masterPasswordHash?: string }

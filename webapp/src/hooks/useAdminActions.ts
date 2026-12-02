@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import { createInvite, deleteAllInvites, deleteInvalidInvites, deleteInvite, deleteUser, setUserStatus } from '@/lib/api/admin';
+import { createInvite, deleteAllInvites, deleteInvalidInvites, deleteInvite, deleteUser, setUserStatus, presetUserEmail, cancelUserEmailPreset } from '@/lib/api/admin';
 import { deriveLoginHash } from '@/lib/api/auth';
 import { t } from '@/lib/i18n';
 import type { AppConfirmState } from '@/components/AppGlobalOverlays';
@@ -143,6 +143,31 @@ export default function useAdminActions(options: UseAdminActionsOptions) {
             }
           },
         });
+      },
+
+      async presetUserEmail(userId: string, newEmail: string, masterPassword: string) {
+        try {
+          const hash = await withMasterPasswordHash(masterPassword);
+          const result = await presetUserEmail(authedFetch, userId, newEmail, hash);
+          // 面向**管理员**的措辞（不是「已为你预置」——那是给用户看的）。
+          onNotify('success', t('txt_admin_email_preset_done'));
+          await refetchUsers();
+          return result;
+        } catch (error) {
+          onNotify('error', error instanceof Error ? error.message : t('txt_change_email_failed'));
+          throw error;
+        }
+      },
+
+      async cancelUserEmailPreset(userId: string) {
+        try {
+          await cancelUserEmailPreset(authedFetch, userId);
+          onNotify('success', t('txt_cancel'));
+          await refetchUsers();
+        } catch (error) {
+          onNotify('error', error instanceof Error ? error.message : t('txt_change_email_failed'));
+          throw error;
+        }
       },
 
       async deleteUser(userId: string) {

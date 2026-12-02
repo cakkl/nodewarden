@@ -38,3 +38,14 @@ export async function claimConfigValue(db: D1Database, key: string, value: strin
     .run();
   return Number(result.meta.changes ?? 0) > 0;
 }
+
+/**
+ * 归还一枚通过 `claimConfigValue` 抢到的租约（仅当值仍是本次认领的那个）。
+ *
+ * 用在「认领 → 尝试 → 失败」的流程里：失败要放回名额，否则用户**改对配置后立刻重试**
+ * 会撞上自己上一次的冷却窗口，看到的是限流而不是「刚才到底哪错了」。
+ * 带 `AND value = ?` 是为了不误删别人（下一个窗口）已经认领的新值。
+ */
+export async function releaseConfigValue(db: D1Database, key: string, value: string): Promise<void> {
+  await db.prepare('DELETE FROM config WHERE key = ? AND value = ?').bind(key, value).run();
+}

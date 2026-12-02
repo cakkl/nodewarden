@@ -17,6 +17,7 @@ import {
   ROUTES,
   SHELL_ROUTE_PATHS,
   isKnownRoutePath,
+  legacyHashPath,
   legacyPublicSendPath,
   normalizeRoutePath,
 } from '../../webapp/src/lib/routes';
@@ -216,5 +217,30 @@ test('legacyPublicSendPath：只认公开 Send 链接，带上密钥', () => {
 test('legacyPublicSendPath：其它 hash 一律不动', () => {
   for (const hash of ['', '#', '#/vault', '#/send/abc/key/extra', '#/sends/abc/key', '#not-a-hash']) {
     assert.equal(legacyPublicSendPath(hash), null, `${hash} 不该被改写`);
+  }
+});
+
+test('legacyHashPath：官方客户端的设置 / 导入 / 恢复码深链都有明确落点', () => {
+  assert.equal(legacyHashPath('#/settings'), ROUTES.settings);
+  assert.equal(legacyHashPath('#/settings/account'), ROUTES.settingsAccount);
+  assert.equal(legacyHashPath('#/settings/security/two-factor'), `${ROUTES.settingsAccount}?section=two-step`);
+  assert.equal(legacyHashPath('#/tools/import'), ROUTES.importExport);
+  assert.equal(legacyHashPath('#/recover-2fa'), `${ROUTES.login}?recover=1`);
+});
+
+test('legacyHashPath：本站没有的页面落到设置页，带 query / 大小写 / 尾部斜杠都认', () => {
+  assert.equal(legacyHashPath('#/settings/subscription'), ROUTES.settings);
+  assert.equal(
+    legacyHashPath('#/settings/subscription/premium?callToAction=upgradeToPremium'),
+    ROUTES.settings,
+    '查询串不影响落点'
+  );
+  assert.equal(legacyHashPath('#/Settings/Account/'), ROUTES.settingsAccount, '大小写与尾部斜杠不应导致落到首页');
+});
+
+test('legacyHashPath：Send 链接优先，未知 hash 返回 null', () => {
+  assert.equal(legacyHashPath('#/send/abc/key-part'), '/send/abc/key-part');
+  for (const hash of ['', '#', '#/vault', '#/sends/abc/key', '#not-a-hash']) {
+    assert.equal(legacyHashPath(hash), null, `${hash} 不该被改写`);
   }
 });

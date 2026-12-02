@@ -59,6 +59,14 @@ const sv: MailCopy = {
     expiresLabel: 'Koden upphör att gälla',
     outro: 'Om du inte begärde detta kan du bortse från meddelandet.',
   },
+  emailChange: {
+    subject: 'Bekräfta din nya NodeWarden-e-postadress',
+    heading: 'Bekräfta din nya e-postadress',
+    intro: 'Ange den här koden i NodeWarden för att byta kontots e-postadress till den här adressen.',
+    codeLabel: 'Verifieringskod',
+    expiresLabel: 'Koden går ut',
+    outro: 'Om du inte begärde ändringen kan du bortse från meddelandet: ingenting ändras och din nuvarande adress fortsätter att användas.',
+  },
   notifications: {
     subject: 'Säkerhetsvarning: {event}',
     heading: 'Säkerhetsvarning: {event}',
@@ -87,6 +95,7 @@ const sv: MailCopy = {
       web: 'Webb',
     },
     events: {
+      email_changed: 'e-postadress ändrad',
       two_step_enabled: 'Tvåstegsinloggning aktiverad',
       two_step_disabled: 'Tvåstegsinloggning avaktiverad',
       two_step_recovery_used: 'Återställningskod för tvåstegsinloggning använd',

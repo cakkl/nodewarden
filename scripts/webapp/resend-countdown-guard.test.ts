@@ -46,7 +46,9 @@ test('护栏自检：能定位到重发按钮（抽不到 = 本护栏已失效�
 
 test('公开 Send 页与设置页的「重新发送」：按倒计时禁用并显示剩余秒数', () => {
   assertCountdownWired('webapp/src/components/PublicSendPage.tsx', "t('txt_email_verification_resend_code')", 1);
-  assertCountdownWired('webapp/src/components/SettingsPage.tsx', "t('txt_email_verification_resend_code')", 1);
+  // 设置页有两个：①「验证当前邮箱」弹窗；②「修改邮箱」弹窗（新地址的码）。
+  // 两者的冷却窗口相同（服务端按用户计），所以都必须受倒计时驱动。
+  assertCountdownWired('webapp/src/components/SettingsPage.tsx', "t('txt_email_verification_resend_code')", 2);
 });
 
 test('管理端「发送测试邮件」：按倒计时禁用并显示剩余秒数', () => {

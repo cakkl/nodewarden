@@ -123,3 +123,26 @@ export function legacyPublicSendPath(hash: string): string | null {
   const match = /^#\/?(send\/[^/]+(?:\/[^/]+)?)\/?$/i.exec(String(hash || ''));
   return match ? `/${match[1]}` : null;
 }
+
+/**
+ * 官方客户端的 web vault 深链是 hash 形态（`/#/settings/account`），而本站路由只读 pathname
+ * ⇒ 不归一化就会落在首页。官方有、本站没有的页面（订阅 / 计费）统一落到设置页。
+ */
+export const HASH_DEEP_LINKS: Readonly<Record<string, string>> = {
+  '/settings': ROUTES.settings,
+  '/settings/account': ROUTES.settingsAccount,
+  '/settings/security/two-factor': `${ROUTES.settingsAccount}?section=two-step`, // 设置页在 `/settings/account`
+  '/settings/subscription': ROUTES.settings,
+  '/settings/subscription/premium': ROUTES.settings,
+  '/tools/import': ROUTES.importExport,
+  '/recover-2fa': `${ROUTES.login}?recover=1`, // 验证弹窗直接进「恢复码」模式
+};
+
+/** 把 hash 深链换成等价的本站路径；认不出来返回 `null`。先试公开 Send（带密钥，进不了定长表），再查表。 */
+export function legacyHashPath(hash: string): string | null {
+  const sendPath = legacyPublicSendPath(hash);
+  if (sendPath) return sendPath;
+  const raw = String(hash || '').replace(/^#/, '').split('?')[0].replace(/\/+$/, '');
+  if (!raw) return null;
+  return HASH_DEEP_LINKS[(raw.startsWith('/') ? raw : `/${raw}`).toLowerCase()] ?? null;
+}

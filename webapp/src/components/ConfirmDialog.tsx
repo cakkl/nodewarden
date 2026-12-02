@@ -282,7 +282,7 @@ export default function ConfirmDialog(props: ConfirmDialogProps) {
               props.onCancel();
             }}
           >
-            {props.cancelText || t('txt_no')}
+            {props.cancelText || t('txt_cancel')}
           </button>
         )}
         {props.afterActions}

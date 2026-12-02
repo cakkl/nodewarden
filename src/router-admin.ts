@@ -14,6 +14,10 @@ import {
 } from './handlers/admin';
 import { handleAdminBackupRoute } from './router-admin-backup';
 import {
+  handleAdminCancelEmailPreset,
+  handleAdminPresetEmailChange,
+} from './handlers/account-email-change';
+import {
   handleAdminGetMailSettings,
   handleAdminSendTestMail,
   handleAdminUpdateMailSettings,
@@ -29,7 +33,7 @@ function isKnownAdminPath(path: string): boolean {
     path.startsWith('/api/admin/mail/') ||
     path.startsWith('/api/admin/backup') ||
     /^\/api\/admin\/invites\/[^/]+$/i.test(path) ||
-    /^\/api\/admin\/users\/[a-f0-9-]+(?:\/status)?$/i.test(path)
+    /^\/api\/admin\/users\/[a-f0-9-]+\/(?:status|email-preset)$/i.test(path)
   );
 }
 
@@ -99,6 +103,17 @@ export async function handleAdminRoute(
   const adminUserStatusMatch = path.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/status$/i);
   if (adminUserStatusMatch && (method === 'PUT' || method === 'POST')) {
     return handleAdminSetUserStatus(request, env, actorUser, adminUserStatusMatch[1]);
+  }
+
+  const adminEmailPresetMatch = path.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/email-preset$/i);
+  if (adminEmailPresetMatch) {
+    if (method === 'POST' || method === 'PUT') {
+      return handleAdminPresetEmailChange(request, env, actorUser, adminEmailPresetMatch[1]);
+    }
+    if (method === 'DELETE') {
+      return handleAdminCancelEmailPreset(request, env, actorUser, adminEmailPresetMatch[1]);
+    }
+    return errorResponse('Method not allowed', 405);
   }
 
   const adminUserDeleteMatch = path.match(/^\/api\/admin\/users\/([a-f0-9-]+)$/i);

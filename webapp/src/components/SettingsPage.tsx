@@ -5,7 +5,7 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 import { calcTotpNow } from '@/lib/crypto';
 import qrcode from 'qrcode-generator';
 import type { AccountPasskeyCredential, MailEncryption, MailPreferences, MailPreferencesUpdate, MailSettings, MailSettingsInput, MailTestResult, Profile, TwoFactorPasskeyCredential, TwoFactorPasskeySettings, YubiKeyOtpSettings } from '@/lib/types';
-import type { EmailVerificationStatus } from '@/lib/api/auth';
+import type { EmailChangeStatus, EmailVerificationStatus } from '@/lib/api/auth';
 import { describeMailFailure } from '@/hooks/useAdminMailActions';
 import {
   TWO_FACTOR_PROVIDER_AUTHENTICATOR,
@@ -68,6 +68,12 @@ interface SettingsPageProps {
   onLoadEmailVerification?: () => Promise<EmailVerificationStatus>;
   onSendEmailVerificationCode?: () => Promise<unknown>;
   onSubmitEmailVerificationCode?: (code: string) => Promise<void>;
+  /** 邮箱地址变更：状态 / 第一步发码 / 第二步确认（会强制重新登录）。 */
+  onLoadEmailChange?: () => Promise<EmailChangeStatus>;
+  onChangeEmailRequestCode?: (newEmail: string, password: string) => Promise<{ expiresAt: string | null }>;
+  onChangeEmailConfirm?: (newEmail: string, password: string, code: string) => Promise<void>;
+  /** 放弃待确认的新邮箱（管理员预置的那枚码可能用户压根不想要）。 */
+  onChangeEmailCancel?: () => Promise<void>;
   /** 邮箱验证状态：App 的启动查询提供（`null` = 还没拿到）⇒ 首帧即正确。 */
   emailVerification?: EmailVerificationStatus | null;
   /** 邮件发送配置（管理员）：同上；`null` 时不渲染状态徽标。 */
@@ -116,6 +122,15 @@ const EMPTY_YUBIKEY_KEYS: [string, string, string, string, string] = ['', '', ''
 
 /** 语言 / 时区下拉里「自动」那一项的取值（与真实值不冲突） */
 const AUTO_OPTION = 'auto';
+
+/** `?section=` 直接打开某个分区（`#/settings/security/two-factor` 归一化成 `?section=two-step`）。 */
+function readSectionFromQuery(): SettingsSection {
+  if (typeof window === 'undefined') return 'preferences';
+  const raw = new URLSearchParams(window.location.search).get('section');
+  if (raw === 'two-step') return 'twoStep';
+  if (raw === 'account' || raw === 'keys' || raw === 'mail') return raw;
+  return 'preferences';
+}
 
 /** 把语言代码显示成下拉里的标签；认不出就原样显示 */
 function localeLabel(value: string): string {
@@ -224,7 +239,7 @@ export default function SettingsPage(props: SettingsPageProps) {
    */
   const [pendingAuto, setPendingAuto] = useState<boolean | null>(null);
   const autoLocale = pendingAuto ?? !!props.mailPreferences?.autoLocale;
-  const [activeSection, setActiveSection] = useState<SettingsSection>('preferences');
+  const [activeSection, setActiveSection] = useState<SettingsSection>(readSectionFromQuery);
 
   const [emailVerification, setEmailVerification] = useState<EmailVerificationStatus | null>(null);
   /** 「不再提醒邮箱未验证」——按浏览器存，初始值直接读本地标记。 */
@@ -293,6 +308,113 @@ export default function SettingsPage(props: SettingsPageProps) {
     } finally {
       setEmailVerificationBusy(false);
     }
+  };
+
+  // ---- 邮箱地址变更：自助发码 / 管理员预置待确认 ----
+  // 主密码只留在内存，关闭弹窗或完成后清空。
+  const [emailChange, setEmailChange] = useState<EmailChangeStatus | null>(null);
+  const [emailChangeBusy, setEmailChangeBusy] = useState(false);
+  const [emailChangeNewEmail, setEmailChangeNewEmail] = useState('');
+  const [emailChangePassword, setEmailChangePassword] = useState('');
+  const [emailChangeCode, setEmailChangeCode] = useState('');
+  const [emailChangeCodeSent, setEmailChangeCodeSent] = useState(false);
+  const [emailChangeDialogOpen, setEmailChangeDialogOpen] = useState(false);
+  // 发码冷却：与邮箱验证、测试发信共用同一个 60 秒窗口，避免按钮点了必然失败。
+  const [emailChangeResendIn, startEmailChangeCountdown] = useResendCountdown();
+
+  /** 管理员预置：新地址由管理员给定（只读），码由管理员线下交付。 */
+  const adminPreset = emailChange?.pending?.kind === 'admin';
+  const emailChangeTarget = adminPreset ? (emailChange?.pending?.newEmail ?? '') : emailChangeNewEmail;
+
+  const resetEmailChangeForm = () => {
+    setEmailChangeNewEmail('');
+    setEmailChangePassword('');
+    setEmailChangeCode('');
+    setEmailChangeCodeSent(false);
+  };
+
+  const openEmailChangeDialog = () => {
+    resetEmailChangeForm();
+    setEmailChangeDialogOpen(true);
+  };
+
+  const closeEmailChangeDialog = () => {
+    setEmailChangeDialogOpen(false);
+    // 密码/验证码只在弹窗内有意义，关了就清掉（自助已发码的 pending 留在服务端，下次开弹窗会重新拉）。
+    resetEmailChangeForm();
+  };
+
+  // 进设置页即拉一次，**不**挂在分区上（分区门控会让模块晚一拍出现）。
+  useEffect(() => {
+    if (!props.onLoadEmailChange) return;
+    let cancelled = false;
+    void props.onLoadEmailChange()
+      .then((status) => {
+        if (!cancelled) setEmailChange(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [props.onLoadEmailChange]);
+
+  const requestEmailChange = async () => {
+    if (!props.onChangeEmailRequestCode) return;
+    setEmailChangeBusy(true);
+    try {
+      await props.onChangeEmailRequestCode(emailChangeNewEmail, emailChangePassword);
+      setEmailChangeCodeSent(true);
+      startEmailChangeCountdown(RESEND_COOLDOWN_SECONDS);
+      props.onNotify?.('success', t('txt_change_email_sent_hint'));
+    } catch (error) {
+      // 限流时服务端会给 `Retry-After`，用它对齐倒计时。
+      const retryAfter = (error as { retryAfterSeconds?: number } | null)?.retryAfterSeconds;
+      if (retryAfter) startEmailChangeCountdown(retryAfter);
+      props.onNotify?.('error', error instanceof Error ? error.message : t('txt_change_email_failed'));
+    } finally {
+      setEmailChangeBusy(false);
+    }
+  };
+
+  const cancelEmailChangeNow = async () => {
+    if (!props.onChangeEmailCancel) return;
+    setEmailChangeBusy(true);
+    try {
+      await props.onChangeEmailCancel();
+      setEmailChange((prev) => (prev ? { ...prev, pending: null } : prev));
+      closeEmailChangeDialog();
+    } catch (error) {
+      props.onNotify?.('error', error instanceof Error ? error.message : t('txt_change_email_failed'));
+    } finally {
+      setEmailChangeBusy(false);
+    }
+  };
+
+  const confirmEmailChangeNow = async () => {
+    if (!props.onChangeEmailConfirm) return;
+    const code = emailChangeCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      props.onNotify?.('error', t('txt_change_email_failed'));
+      return;
+    }
+    setEmailChangeBusy(true);
+    try {
+      // 统一用弹窗里的目标地址：自助刚发的码对应的是它，旧 pending 可能已过期。
+      await props.onChangeEmailConfirm(emailChangeTarget, emailChangePassword, code);
+      // 成功时 hook 里会直接登出（安全戳已轮换）；这里只负责关窗与清掉敏感字段。
+      setEmailChangePassword('');
+      setEmailChangeCode('');
+      setEmailChangeDialogOpen(false);
+    } catch (error) {
+      props.onNotify?.('error', error instanceof Error ? error.message : t('txt_change_email_failed'));
+    } finally {
+      setEmailChangeBusy(false);
+    }
+  };
+
+  /** 弹窗主按钮。发码是旁边的独立按钮，这里只负责「确认」这一步。 */
+  const submitEmailChangeStep = async () => {
+    await confirmEmailChangeNow();
   };
 
   const [mailSettings, setMailSettings] = useState<MailSettings | null>(null);
@@ -1117,35 +1239,41 @@ export default function SettingsPage(props: SettingsPageProps) {
                     <span>{t('txt_current_email')}</span>
                     <input className="input" value={props.profile.email} disabled readOnly />
                   </label>
-                  <div className="settings-vertical-fields">
-                    <label className="field">
-                      <span>{t('txt_new_email')}</span>
-                      <input className="input" value="" disabled />
-                    </label>
-                  </div>
-                  {/* 间距对齐 management.css 的 .settings-vertical-fields + .btn（按钮组打断了相邻兄弟选择器） */}
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
-                    {/* 不再加 title：禁用态的按钮多数浏览器不会弹 tooltip，而且
-                        同一句话下面已有可见的说明行，重复一遍是噪音。 */}
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      disabled
-                    >
-                      {t('txt_change_email')}
-                    </button>
-                    {emailVerification?.available && !emailVerification.verified && (
+                  {/* 卡片只留「当前邮箱 + 两个按钮」，所有修改走独立弹窗：
+                      卡片里塞表单会把 4~5 个字段永久铺开，与相邻分区（主密码 / 提示）抢视觉重心。 */}
+                  {props.onLoadEmailChange && emailChange && (
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        disabled={emailVerificationBusy}
-                        onClick={() => void openVerificationDialog()}
+                        // 有管理员预置时**即使未验证也可点**（那条路不需要用户收邮件）；
+                        // 两者都不满足才置灰，避免「看不到能做什么」。
+                        disabled={!emailChange.canSelfService && !emailChange.pending}
+                        onClick={() => void openEmailChangeDialog()}
                       >
-                        {t('txt_verify_email_address')}
+                        {t('txt_change_email')}
                       </button>
-                    )}
-                  </div>
-                  <p className="field-help">{t('txt_change_email_unavailable')}</p>
+                      {emailVerification?.available && !emailVerification.verified && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={emailVerificationBusy}
+                          onClick={() => void openVerificationDialog()}
+                        >
+                          {t('txt_verify_email_address')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {props.onLoadEmailChange && emailChange && !emailChange.canSelfService && !emailChange.pending && (
+                    <p className="field-help" style={{ margin: '8px 0 0' }}>
+                      {/* 服务端发不出信时「先验证邮箱」是做不到的事 —— 别让用户去试一条走不通的路。 */}
+                      {emailChange.mailAvailable
+                        ? t('txt_change_email_requires_verification')
+                        : t('txt_change_email_requires_admin_preset')}
+                    </p>
+                  )}
                   {/* 未验证时的登录提醒可以在这里关掉（按浏览器存，见 `email-verification-warning`）。
                       已验证就不再需要这个开关 —— 提醒本来也不会再出现。 */}
                   {emailVerification?.available && !emailVerification.verified && (
@@ -1656,6 +1784,96 @@ export default function SettingsPage(props: SettingsPageProps) {
             onInput={(e) => setMasterPasswordPromptValue((e.currentTarget as HTMLInputElement).value)}
           />
         </label>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={emailChangeDialogOpen}
+        title={t('txt_change_email')}
+        // 管理员预置时把「谁给的」写在标题下面 —— 自助流程没有这句。
+        message={adminPreset ? t('txt_change_email_pending_preset') : undefined}
+        confirmText={t('txt_confirm')}
+        confirmDisabled={
+          emailChangeBusy
+          || !emailChangePassword
+          || (!adminPreset && !emailChangeNewEmail.trim())
+          || emailChangeCode.trim().length !== 6
+        }
+        dismissable={false}
+        onConfirm={() => void submitEmailChangeStep()}
+        onCancel={closeEmailChangeDialog}
+        afterActions={
+          // 渲染顺序是 确认 → 取消 → 放弃。自助走不到「放弃」（没有预置要撤销）。
+          props.onChangeEmailCancel && adminPreset ? (
+            <button
+              type="button"
+              className="btn btn-danger dialog-btn"
+              disabled={emailChangeBusy}
+              onClick={() => void cancelEmailChangeNow()}
+            >
+              {t('txt_change_email_cancel')}
+            </button>
+          ) : null
+        }
+      >
+        <div className="stack" style={{ gap: '10px' }}>
+          <label className="field" style={{ marginBottom: 0 }}>
+            <span>{t('txt_new_email')}</span>
+            <input
+              className="input"
+              value={emailChangeTarget}
+              // 管理员给定 / 已发码 ⇒ 不能再改（改了码就对不上，服务端会直接拒）。
+              readOnly={adminPreset || emailChangeCodeSent}
+              disabled={emailChangeBusy || adminPreset || emailChangeCodeSent}
+              onInput={(e) => setEmailChangeNewEmail((e.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+          {/* 密码放在验证码**前面**：发码请求必须带主密码（服务端用它验身份），
+              顺序倒了会让人先填邮箱、看到发送按钮置灰而不知道为什么。 */}
+          <label className="field" style={{ marginBottom: 0 }}>
+            <span>{t('txt_current_password')}</span>
+            <input
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              value={emailChangePassword}
+              onInput={(e) => setEmailChangePassword((e.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+          {/* 验证码框常驻；右侧是「发送/重新发送（60s 冷却）」。 */}
+          <label className="field" style={{ marginBottom: 0 }}>
+            <span>{t('txt_email_verification_code_label')}</span>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <input
+                className="input"
+                style={{ flex: 1, minWidth: 0 }}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={emailChangeCode}
+                onInput={(e) => setEmailChangeCode((e.currentTarget as HTMLInputElement).value.replace(/\D/g, ''))}
+              />
+              {/* 管理员预置的码来自线下渠道，没有"重发"这回事 ⇒ 只在自助时出现。 */}
+              {!adminPreset && props.onChangeEmailRequestCode && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ flexShrink: 0 }}
+                  disabled={emailChangeBusy || emailChangeResendIn > 0 || !emailChangeNewEmail.trim() || !emailChangePassword}
+                  onClick={() => void requestEmailChange()}
+                >
+                  {emailChangeCodeSent
+                    ? resendLabel(t('txt_email_verification_resend_code'), emailChangeResendIn)
+                    : t('txt_change_email_send_code')}
+                </button>
+              )}
+            </div>
+          </label>
+          {/* 只在**确实有可说的**时候才出这行：初态什么都不写（字段标签已说明一切）。 */}
+          {(adminPreset || emailChangeCodeSent) && (
+            <p className="field-help" style={{ margin: 0 }}>
+              {adminPreset ? t('txt_change_email_admin_preset_hint') : t('txt_change_email_sent_hint')}
+            </p>
+          )}
+        </div>
       </ConfirmDialog>
       <ConfirmDialog
         open={emailVerificationDialogOpen}

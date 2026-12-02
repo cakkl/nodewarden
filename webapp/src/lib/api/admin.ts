@@ -95,6 +95,38 @@ export async function deleteUser(authedFetch: AuthedFetch, userId: string, maste
   if (!resp.ok) throw new Error(await parseErrorMessage(resp, t('txt_delete_user_failed')));
 }
 
+/**
+ * 管理员为他人预置新邮箱（**不发任何邮件**）。
+ *
+ * 返回的一次性码只在这一次响应里出现：管理员必须当场抄下并线下交付，
+ * 之后只能作废重发（服务端只存哈希）。
+ */
+export async function presetUserEmail(
+  authedFetch: AuthedFetch,
+  userId: string,
+  newEmail: string,
+  masterPasswordHash: string
+): Promise<{ newEmail: string; code: string; expiresAt: string }> {
+  const resp = await authedFetch(`/api/admin/users/${encodeURIComponent(userId)}/email-preset`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ newEmail, masterPasswordHash }),
+  });
+  if (!resp.ok) throw new Error(await parseErrorMessage(resp, t('txt_change_email_failed')));
+  const body = await parseJson<any>(resp);
+  return {
+    newEmail: String(body?.newEmail ?? newEmail),
+    code: String(body?.code ?? ''),
+    expiresAt: String(body?.expiresAt ?? ''),
+  };
+}
+
+/** 作废他人的邮箱预置（DELETE 不带请求体：路由层已确认操作者是活跃管理员）。 */
+export async function cancelUserEmailPreset(authedFetch: AuthedFetch, userId: string): Promise<void> {
+  const resp = await authedFetch(`/api/admin/users/${encodeURIComponent(userId)}/email-preset`, { method: 'DELETE' });
+  if (!resp.ok) throw new Error(await parseErrorMessage(resp, t('txt_change_email_failed')));
+}
+
 export interface AuditLogFilters {
   limit?: number;
   offset?: number;
