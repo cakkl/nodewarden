@@ -131,7 +131,7 @@ export function legacyPublicSendPath(hash: string): string | null {
 export const HASH_DEEP_LINKS: Readonly<Record<string, string>> = {
   '/settings': ROUTES.settings,
   '/settings/account': ROUTES.settingsAccount,
-  '/settings/security/two-factor': `${ROUTES.settings}?section=two-step`, // 直接选中「两步登录」
+  '/settings/security/two-factor': `${ROUTES.settingsAccount}?section=two-step`, // 设置页在 `/settings/account`
   '/settings/subscription': ROUTES.settings,
   '/settings/subscription/premium': ROUTES.settings,
   '/tools/import': ROUTES.importExport,

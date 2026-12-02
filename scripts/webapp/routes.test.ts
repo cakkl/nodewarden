@@ -223,7 +223,7 @@ test('legacyPublicSendPath：其它 hash 一律不动', () => {
 test('legacyHashPath：官方客户端的设置 / 导入 / 恢复码深链都有明确落点', () => {
   assert.equal(legacyHashPath('#/settings'), ROUTES.settings);
   assert.equal(legacyHashPath('#/settings/account'), ROUTES.settingsAccount);
-  assert.equal(legacyHashPath('#/settings/security/two-factor'), `${ROUTES.settings}?section=two-step`);
+  assert.equal(legacyHashPath('#/settings/security/two-factor'), `${ROUTES.settingsAccount}?section=two-step`);
   assert.equal(legacyHashPath('#/tools/import'), ROUTES.importExport);
   assert.equal(legacyHashPath('#/recover-2fa'), `${ROUTES.login}?recover=1`);
 });
