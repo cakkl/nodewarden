@@ -97,6 +97,61 @@ function normalizeIconHost(rawHost: string): string | null {
   }
 }
 
+/**
+ * 主机名是否「上游必然拿不到」：私网 / 回环 / 保留 / 本地域。
+ * 图标代理只把主机名拼给两家公网上游，这些地址发出去只是白跑两次出站，还把内网主机名外泄。
+ */
+function isNonRoutableIconHost(host: string): boolean {
+  const name = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  if (name.includes(':')) return isNonRoutableIpv6(name);
+  if (isNonRoutableIpv4(name)) return true;
+  // 无点单标签（`printer`）在任何 DNS 里都不是公网域名。
+  if (!name.includes('.')) return true;
+  // mDNS / 私有用途顶级域
+  return /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/.test(name);
+}
+
+function parseIpv4(value: string): [number, number, number, number] | null {
+  const parts = value.split('.');
+  if (parts.length !== 4) return null;
+  const octets = parts.map((part) => (/^\d{1,3}$/.test(part) ? Number(part) : NaN));
+  if (octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return null;
+  return [octets[0], octets[1], octets[2], octets[3]];
+}
+
+function isNonRoutableIpv4(value: string): boolean {
+  const octets = parseIpv4(value);
+  if (!octets) return false;
+  const [a, b, c] = octets;
+  if (a === 0 || a === 10 || a === 127) return true;            // 本网 / 私网 / 回环
+  if (a === 100 && b >= 64 && b <= 127) return true;            // CGNAT 100.64/10
+  if (a === 172 && b >= 16 && b <= 31) return true;             // 私网 172.16/12
+  if (a === 192 && b === 168) return true;                      // 私网 192.168/16
+  if (a === 169 && b === 254) return true;                      // 链路本地
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true; // 192.0.0/24、TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true;         // 基准测试 198.18/15
+  if (a === 198 && b === 51 && c === 100) return true;          // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true;           // TEST-NET-3
+  if (a >= 224) return true;                                    // 组播 / 保留 / 广播
+  return false;
+}
+
+function isNonRoutableIpv6(value: string): boolean {
+  const lower = value.toLowerCase();
+  const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
+  if (mappedDotted) return isNonRoutableIpv4(mappedDotted[1]);
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
+  if (mappedHex) {
+    const high = parseInt(mappedHex[1], 16);
+    const low = parseInt(mappedHex[2], 16);
+    return isNonRoutableIpv4(`${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`);
+  }
+  if (lower === '::' || lower === '::1') return true;
+  if (/^f[cd][0-9a-f]{2}:/.test(lower)) return true;            // 唯一本地 fc00::/7
+  if (/^fe[89ab][0-9a-f]:/.test(lower)) return true;            // 链路本地 fe80::/10
+  return false;
+}
+
 const ICON_UPSTREAM_TIMEOUT_MS = 2500;
 const ICON_MAX_BUFFER_BYTES = 256 * 1024;
 const BITWARDEN_DEFAULT_GLOBE_ICON_BYTES = 500;
@@ -201,6 +256,10 @@ async function handleWebsiteIcon(env: Env, host: string, fallbackMode: 'default'
 
   const normalizedHost = normalizeIconHost(host);
   if (!normalizedHost) return fallbackMode === 'not-found' ? handleMissingWebsiteIcon() : handleNwFavicon();
+  // 内网 / 保留地址：不发子请求（省两次出站，也不把内网主机名送出去）。
+  if (isNonRoutableIconHost(normalizedHost)) {
+    return fallbackMode === 'not-found' ? handleMissingWebsiteIcon() : handleNwFavicon();
+  }
 
   const encodedHost = encodeURIComponent(normalizedHost);
   const requestHeaders = { 'User-Agent': 'NodeWarden/1.0' };
