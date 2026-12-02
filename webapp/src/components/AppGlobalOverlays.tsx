@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import ToastHost from '@/components/ToastHost';
 import { resendLabel } from '@/hooks/useResendCountdown';
@@ -66,6 +66,8 @@ interface AppGlobalOverlaysProps {
   onCancelTotp: () => void;
   /** 用一次性恢复码停用两步登录并完成登录（就地提交，不跳页）。 */
   onSubmitRecoveryCode: (recoveryCode: string) => void;
+  /** 深链 `#/recover-2fa`：弹窗首次打开时直接进「恢复码」模式，不再让用户翻菜单。只生效一次。 */
+  initialRecoveryMode?: boolean;
   totpSubmitting: boolean;
   /** 邮件 2FA：重新发送验证码。未提供时（或非邮件 provider）不显示该按钮。 */
   onResendEmailCode?: () => void;
@@ -123,6 +125,22 @@ export default function AppGlobalOverlays(props: AppGlobalOverlaysProps) {
     setRecoveryCode('');
     setRecoveryConfirmOpen(false);
   }, [props.pendingTotpOpen, props.pendingTotpProviderType]);
+
+  // 深链意图只在**首次**打开时消费。必须排在上面那个复位 effect 之后：
+  // 两者都监听 `pendingTotpOpen`，复位那个会把模式清回 false。
+  const recoveryIntentConsumedRef = useRef(false);
+  useEffect(() => {
+    if (!props.pendingTotpOpen) {
+      recoveryIntentConsumedRef.current = false;
+      return;
+    }
+    if (recoveryIntentConsumedRef.current) return;
+    recoveryIntentConsumedRef.current = true;
+    if (!props.initialRecoveryMode) return;
+    setRecoveryMode(true);
+    setRecoveryCode('');
+    setRecoveryConfirmOpen(false);
+  }, [props.pendingTotpOpen, props.initialRecoveryMode]);
 
   useEffect(() => {
     setConfirmPassword('');

@@ -123,6 +123,15 @@ const EMPTY_YUBIKEY_KEYS: [string, string, string, string, string] = ['', '', ''
 /** 语言 / 时区下拉里「自动」那一项的取值（与真实值不冲突） */
 const AUTO_OPTION = 'auto';
 
+/** `?section=` 直接打开某个分区（`#/settings/security/two-factor` 归一化成 `?section=two-step`）。 */
+function readSectionFromQuery(): SettingsSection {
+  if (typeof window === 'undefined') return 'preferences';
+  const raw = new URLSearchParams(window.location.search).get('section');
+  if (raw === 'two-step') return 'twoStep';
+  if (raw === 'account' || raw === 'keys' || raw === 'mail') return raw;
+  return 'preferences';
+}
+
 /** 把语言代码显示成下拉里的标签；认不出就原样显示 */
 function localeLabel(value: string): string {
   return AVAILABLE_LOCALES.find((option) => option.value === value)?.label ?? value;
@@ -230,7 +239,7 @@ export default function SettingsPage(props: SettingsPageProps) {
    */
   const [pendingAuto, setPendingAuto] = useState<boolean | null>(null);
   const autoLocale = pendingAuto ?? !!props.mailPreferences?.autoLocale;
-  const [activeSection, setActiveSection] = useState<SettingsSection>('preferences');
+  const [activeSection, setActiveSection] = useState<SettingsSection>(readSectionFromQuery);
 
   const [emailVerification, setEmailVerification] = useState<EmailVerificationStatus | null>(null);
   /** 「不再提醒邮箱未验证」——按浏览器存，初始值直接读本地标记。 */
