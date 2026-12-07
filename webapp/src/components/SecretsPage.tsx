@@ -268,6 +268,8 @@ export default function SecretsPage(props: SecretsPageProps) {
           <div className="list-text">
             <span className="list-title">{item.name}</span>
             <span className="list-sub">
+              {/* 回收站不按标签分组 ⇒ 标签只能每行自带，否则同名条目分不出 */}
+              {'deletedAt' in item && item.tag ? <span className="list-badge">{item.tag}</span> : null}
               {projectName(item.projectIds)}
               <span className="muted-inline">
                 {' · '}
@@ -1067,6 +1069,10 @@ export default function SecretsPage(props: SecretsPageProps) {
               <div className="kv-line">
                 <span>{t('txt_secret_project')}</span>
                 <strong>{projectName(trashSelected.projectIds)}</strong>
+              </div>
+              <div className="kv-line">
+                <span>{t('txt_sm_tag')}</span>
+                <strong>{trashSelected.tag || t('txt_dash')}</strong>
               </div>
               <div className="kv-row">
                 <span className="kv-label">{t('txt_secret_value')}</span>

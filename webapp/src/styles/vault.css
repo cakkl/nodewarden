@@ -798,6 +798,12 @@
   transition: color var(--dur-fast) var(--ease-smooth), transform 220ms var(--ease-out-soft), opacity var(--dur-fast) var(--ease-smooth);
 }
 
+/* 复用 `.list-badge` 作行内标签 chip，只补与后面项目名的间距 */
+.list-sub .list-badge {
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
 .list-item:hover .list-icon-wrap,
 .list-item.active .list-icon-wrap {
   transform: translateX(1px) scale(1.04);

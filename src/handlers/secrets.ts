@@ -78,9 +78,12 @@ const TRASH_BY_IDS_PATH = '/api/secrets/trash/get-by-ids';
 /** ⚠️ 必须排在上面几个**之后**判定：`/trash/purge` 也会被这条匹配到（id = "purge"）。 */
 const TRASH_ITEM_PATH = /^\/api\/secrets\/trash\/([^/]+)$/;
 
-/** 列表项只回渲染需要的字段；值 / 备注走单取（`TRASH_ITEM_PATH`），与正常机密列表同一规矩。 */
+/**
+ * 列表项只回渲染需要的字段；值 / 备注走单取（`TRASH_ITEM_PATH`），与正常机密列表同一规矩。
+ * `tag` 必须随列表回：`GET /api/secrets/tags` 有意排除已删除行，回收站拿不到那份映射。
+ */
 function trashItem(secret: SmSecret, projectIds: string[]): Record<string, unknown> {
-  return { id: secret.id, key: secret.keyEncrypted, deletedAt: secret.deletedAt, projectIds };
+  return { id: secret.id, key: secret.keyEncrypted, deletedAt: secret.deletedAt, projectIds, tag: secret.tagEncrypted };
 }
 
 /** 含值 / 备注的那一条（单取与批量取共用一个形状）。 */
@@ -93,6 +96,7 @@ function trashDetail(secret: SmSecret, projectIds: string[]): Record<string, unk
     note: secret.noteEncrypted,
     deletedAt: secret.deletedAt,
     projectIds,
+    tag: secret.tagEncrypted,
   };
 }
 

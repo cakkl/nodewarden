@@ -74,6 +74,8 @@ export interface RawTrashedSecret {
   key?: string;
   deletedAt?: string;
   projectIds?: string[];
+  /** 密文标签（Web 扩展字段，官方线格式没有）。 */
+  tag?: string | null;
 }
 
 /** 线格式的回收站单项（含密文 value / note）。 */
@@ -125,6 +127,8 @@ export interface TrashedSecret {
   name: string;
   deletedAt: string;
   projectIds: string[];
+  /** 标签明文；无标签时是**空串**（不是 undefined/missing，否则界面会画出空 chip）。 */
+  tag?: string;
 }
 
 /** 回收站里单条的完整内容。 */
@@ -865,6 +869,7 @@ async function toTrashedSummary(raw: RawTrashedSecret, keyPair: SmKeyPair): Prom
     name: await decryptOrFallback(raw.key, keyPair),
     deletedAt: raw.deletedAt ?? '',
     projectIds: raw.projectIds ?? [],
+    tag: raw.tag ? await decryptOrFallback(raw.tag, keyPair) : '',
   };
 }
 
@@ -880,6 +885,7 @@ async function toTrashedDetail(
     note: raw.note ? await decryptOrFallback(raw.note, keyPair) : '',
     deletedAt: raw.deletedAt ?? '',
     projectIds: raw.projectIds ?? [],
+    tag: raw.tag ? await decryptOrFallback(raw.tag, keyPair) : '',
   };
 }
 

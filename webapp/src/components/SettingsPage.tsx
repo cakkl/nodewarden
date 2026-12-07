@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { MAIL_TEST_COOLDOWN_SECONDS, RESEND_COOLDOWN_SECONDS, resendLabel, useResendCountdown } from '@/hooks/useResendCountdown';
 import { Clipboard, KeyRound, Mail, RefreshCw, Send, ShieldCheck, ShieldOff, Trash2 } from 'lucide-preact';
 import { copyTextToClipboard } from '@/lib/clipboard';
@@ -345,10 +345,14 @@ export default function SettingsPage(props: SettingsPageProps) {
   };
 
   // 进设置页即拉一次，**不**挂在分区上（分区门控会让模块晚一拍出现）。
+  // 加载函数经 ref 取用：写进依赖会给上层每次重渲都重发一次请求、丢掉上一轮结果（弱网下更晚到）。
+  const loadEmailChangeStatusRef = useRef(props.onLoadEmailChange);
+  loadEmailChangeStatusRef.current = props.onLoadEmailChange;
   useEffect(() => {
-    if (!props.onLoadEmailChange) return;
+    const load = loadEmailChangeStatusRef.current;
+    if (!load) return;
     let cancelled = false;
-    void props.onLoadEmailChange()
+    void load()
       .then((status) => {
         if (!cancelled) setEmailChange(status);
       })
@@ -356,7 +360,7 @@ export default function SettingsPage(props: SettingsPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [props.onLoadEmailChange]);
+  }, []);
 
   const requestEmailChange = async () => {
     if (!props.onChangeEmailRequestCode) return;
@@ -1240,15 +1244,16 @@ export default function SettingsPage(props: SettingsPageProps) {
                     <input className="input" value={props.profile.email} disabled readOnly />
                   </label>
                   {/* 卡片只留「当前邮箱 + 两个按钮」，所有修改走独立弹窗：
-                      卡片里塞表单会把 4~5 个字段永久铺开，与相邻分区（主密码 / 提示）抢视觉重心。 */}
-                  {props.onLoadEmailChange && emailChange && (
+                      卡片里塞表单会把 4~5 个字段永久铺开，与相邻分区（主密码 / 提示）抢视觉重心。
+                      按钮不等状态就绪（未取到时置灰），否则弱网下会先留白再「跳」出来。 */}
+                  {props.onLoadEmailChange && (
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
                       <button
                         type="button"
                         className="btn btn-secondary"
                         // 有管理员预置时**即使未验证也可点**（那条路不需要用户收邮件）；
-                        // 两者都不满足才置灰，避免「看不到能做什么」。
-                        disabled={!emailChange.canSelfService && !emailChange.pending}
+                        // 两者都不满足、或状态还没取到时置灰，避免「看不到能做什么」与误点。
+                        disabled={!emailChange || (!emailChange.canSelfService && !emailChange.pending)}
                         onClick={() => void openEmailChangeDialog()}
                       >
                         {t('txt_change_email')}
@@ -1298,11 +1303,12 @@ export default function SettingsPage(props: SettingsPageProps) {
                       放在邮箱区最后：它属于「意愿」，与地址/验证（事实）分层。 */}
                   {emailVerification?.available && emailVerification.verified && (
                     <div className="settings-checkbox-block" style={{ marginTop: '14px' }}>
-                      <label className="settings-switch">
+                      {/* 偏好未到 ≠ 关：`!!undefined` 会被画成「关」再跳到「开」，未加载时禁用并收起滑块。 */}
+                      <label className={`settings-switch${props.mailPreferences ? '' : ' is-unknown'}`}>
                         <input
                           type="checkbox"
                           checked={!!props.mailPreferences?.mailOptIn}
-                          disabled={mailOptInBusy}
+                          disabled={!props.mailPreferences || mailOptInBusy}
                           onInput={(e) => void changeMailOptIn((e.currentTarget as HTMLInputElement).checked)}
                         />
                         <span aria-hidden="true" />

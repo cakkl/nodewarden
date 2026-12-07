@@ -28,6 +28,7 @@ const CREATED_AT = '2026-01-01T00:00:00.000Z';
 const ENC_KEY = '2.kkkkkkkkkkkkkkkkkkkkkk==|llllllllllllllllllllll==|mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm=';
 const ENC_VALUE = '2.vvvvvvvvvvvvvvvvvvvvvv==|wwwwwwwwwwwwwwwwwwwwww==|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=';
 const ENC_NAME = '2.nnnnnnnnnnnnnnnnnnnnnn==|oooooooooooooooooooooo==|ppppppppppppppppppppppppppppppppppppppppppp=';
+const ENC_TAG = '2.tttttttttttttttttttttt==|uuuuuuuuuuuuuuuuuuuuuu==|vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv=';
 
 interface Harness {
   handle: Awaited<ReturnType<typeof createSchemaDatabase>>;
@@ -46,14 +47,20 @@ async function createHarness(withOrganization = true): Promise<Harness> {
 }
 
 /** 造一个带指定 `deleted_at` 的 secret（`null` = 未删除），可顺手挂到某个 project 上。 */
-async function seedSecret(h: Harness, id: string, deletedAt: string | null, projectId: string): Promise<void> {
+async function seedSecret(
+  h: Harness,
+  id: string,
+  deletedAt: string | null,
+  projectId: string,
+  tagEncrypted: string | null = null
+): Promise<void> {
   const secret: SmSecret = {
     id,
     orgId: h.orgId,
     keyEncrypted: ENC_KEY,
     valueEncrypted: ENC_VALUE,
     noteEncrypted: '',
-    tagEncrypted: null,
+    tagEncrypted,
     createdAt: CREATED_AT,
     revisionDate: CREATED_AT,
     deletedAt,
@@ -172,6 +179,37 @@ test('回收站列表：只回已软删的，带 deletedAt 与 projectIds', asyn
   }
 });
 
+test('标签随回收站一起回：列表与单取都带密文，无标签则为 null', async () => {
+  const h = await createHarness();
+  try {
+    await seedProject(h, 'project-1');
+    // 软删不会清标签列 ⇒ 回收站必须自己把它带出来（`/api/secrets/tags` 有意排除已删除行）
+    await seedSecret(h, 'tagged', null, 'project-1', ENC_TAG);
+    await seedSecret(h, 'plain', null, 'project-1');
+    const deletedAt = new Date(NOW - DAY_MS).toISOString();
+    await softDeleteSecrets(h.env.DB, h.orgId, ['tagged', 'plain'], deletedAt);
+
+    const listed = (await (await callTrash(h, '/api/secrets/trash', 'GET'))!.json()) as {
+      secrets: Array<{ id: string; tag: string | null }>;
+    };
+    const byId = new Map(listed.secrets.map((secret) => [secret.id, secret.tag]));
+    assert.equal(byId.get('tagged'), ENC_TAG, '列表丢了标签 ⇒ 回收站里同名条目无法区分');
+    assert.equal(byId.get('plain'), null);
+
+    // 两个取内容的端点必须同形状，否则单取与预热各解一套字段
+    const single = (await (await callTrash(h, '/api/secrets/trash/tagged', 'GET'))!.json()) as { tag: string | null };
+    assert.equal(single.tag, ENC_TAG);
+    const batch = (await (
+      await callTrash(h, '/api/secrets/trash/get-by-ids', 'POST', { ids: ['tagged', 'plain'] })
+    )!.json()) as { secrets: Array<{ id: string; tag: string | null }> };
+    const batchById = new Map(batch.secrets.map((secret) => [secret.id, secret.tag]));
+    assert.equal(batchById.get('tagged'), ENC_TAG);
+    assert.equal(batchById.get('plain'), null);
+  } finally {
+    h.handle.close();
+  }
+});
+
 test('还原：回到正常列表、离开回收站；重复还原幂等且不报错', async () => {
   const h = await createHarness();
   try {
@@ -232,11 +270,11 @@ test('单取：列表不带值，值走 `/trash/{id}`；**没软删的取不到*
     await seedSecret(h, 'alive', null, 'project-1');
     await softDeleteSecrets(h.env.DB, h.orgId, ['trashed'], new Date(NOW - DAY_MS).toISOString());
 
-    // 列表只回标识：值 / 备注不出现在列表响应里
+    // 列表只回标识与标签：值 / 备注不出现在列表响应里
     const listed = (await (await callTrash(h, '/api/secrets/trash', 'GET'))!.json()) as {
       secrets: Array<Record<string, unknown>>;
     };
-    assert.deepEqual(Object.keys(listed.secrets[0]).sort(), ['deletedAt', 'id', 'key', 'projectIds']);
+    assert.deepEqual(Object.keys(listed.secrets[0]).sort(), ['deletedAt', 'id', 'key', 'projectIds', 'tag']);
 
     const detail = await callTrash(h, '/api/secrets/trash/trashed', 'GET');
     assert.equal(detail?.status, 200);

@@ -971,6 +971,11 @@
   opacity: 0.55;
 }
 
+/* 值还没拿到：轨道照常、滑块收起 —— 显示成「关」再跳到「开」会被误读成状态跳变 */
+.settings-switch.is-unknown > span::after {
+  opacity: 0;
+}
+
 .settings-switch strong {
   @apply text-sm font-semibold;
 }
