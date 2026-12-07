@@ -186,8 +186,8 @@ test('首屏先用本地快照铺底：零等待可见，写入口不因对账�
   );
   assert.match(
     hookSource,
-    /finally \{\s*setLoading\(false\);\s*\}/,
-    '加载态在 `finally` 里清：铺底那条路不走网络，漏清会一直停在按钮禁用态'
+    /finally \{\s*if \(pendingRefreshes\.end\(\)\) setLoading\(false\);\s*\}/,
+    '加载态必须在 `finally` 里按在途计数清：只在最后一个结束才关，否则并发刷新会被先完成者提前收尾'
   );
   assert.doesNotMatch(
     hookSource,
