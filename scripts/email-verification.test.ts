@@ -88,8 +88,9 @@ test('profile 内联验证状态只多查一次库（mail 可用性复用同一�
   const recorderEnv = { DB: recorder.db, JWT_SECRET: TEST_JWT_SECRET } as unknown as Env;
   await handleGetProfile(get('/api/accounts/profile'), recorderEnv, USER_ID);
 
-  // getUserById + mail 可用性 + 待用码（拆成两个请求时是 2 + 2 次，且 mail 可用性查了两遍）。
-  assert.equal(recorder.roundTrips, 3, 'profile 应只查 3 次：用户、mail 可用性、待用码');
+  // getUserById + mail 可用性 + 待用码 + 通行密钥 2FA 计数（拆成两个请求时是 2 + 2 次，且 mail 可用性查了两遍）。
+  // 通行密钥那一项是 `twoFactorEnabled` 的输入之一：通行密钥 2FA 用户不报 true，客户端会以为没开两步登录。
+  assert.equal(recorder.roundTrips, 4, 'profile 应只查 4 次：用户、mail 可用性、待用码、通行密钥计数');
 
   handle.close();
 });

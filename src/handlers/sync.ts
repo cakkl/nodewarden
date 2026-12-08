@@ -29,12 +29,14 @@ export async function buildSyncEtag(
   revisionDate: string,
   userUpdatedAt: string | null,
   accountPasskeyCacheTag: string,
+  // 通行密钥 2FA 改变会改 profile 里的 `twoFactorEnabled` ⇒ 必须进 ETag，否则命中 304 后客户端一直用旧值
+  hasTwoFactorPasskey: boolean,
   excludeDomains: boolean,
   excludeSends: boolean,
   preserveRepairableUris: boolean
 ): Promise<string> {
   const globalDomainsVersion = excludeDomains ? '' : await getGlobalDomainsTableVersion();
-  return `W/"sync-${revisionDate}-${userUpdatedAt ?? ''}-${accountPasskeyCacheTag}-${globalDomainsVersion}-${excludeDomains ? 1 : 0}${excludeSends ? 1 : 0}${preserveRepairableUris ? 1 : 0}"`;
+  return `W/"sync-${revisionDate}-${userUpdatedAt ?? ''}-${accountPasskeyCacheTag}-${hasTwoFactorPasskey ? 1 : 0}-${globalDomainsVersion}-${excludeDomains ? 1 : 0}${excludeSends ? 1 : 0}${preserveRepairableUris ? 1 : 0}"`;
 }
 
 // CONTRACT:
@@ -47,13 +49,14 @@ function buildSyncCacheRequest(
   userId: string,
   revisionDate: string,
   accountPasskeyCacheTag: string,
+  hasTwoFactorPasskey: boolean,
   excludeDomains: boolean,
   excludeSends: boolean,
   preserveRepairableUris: boolean
 ): Request {
   const url = new URL(request.url);
   const cacheUrl = new URL(
-    `/__nodewarden/cache/sync/${encodeURIComponent(userId)}/${encodeURIComponent(revisionDate)}/${encodeURIComponent(accountPasskeyCacheTag)}/${excludeDomains ? '1' : '0'}/${excludeSends ? '1' : '0'}/${preserveRepairableUris ? '1' : '0'}`,
+    `/__nodewarden/cache/sync/${encodeURIComponent(userId)}/${encodeURIComponent(revisionDate)}/${encodeURIComponent(accountPasskeyCacheTag)}/${hasTwoFactorPasskey ? '1' : '0'}/${excludeDomains ? '1' : '0'}/${excludeSends ? '1' : '0'}/${preserveRepairableUris ? '1' : '0'}`,
     url.origin
   );
   return new Request(cacheUrl.toString(), { method: 'GET' });
@@ -84,10 +87,12 @@ export async function handleSync(request: Request, env: Env, userId: string): Pr
     return errorResponse('User not found', 404);
   }
 
-  const [revisionDate, accountPasskeys] = await Promise.all([
+  const [revisionDate, accountPasskeys, twoFactorPasskeyCount] = await Promise.all([
     storage.getRevisionDate(userId),
     storage.getAccountPasskeyCredentialsByUserId(userId),
+    storage.countAccountPasskeyCredentialsByUserId(userId, 'twoFactor'),
   ]);
+  const hasTwoFactorPasskey = twoFactorPasskeyCount > 0;
   const accountPasskeyCacheTag = accountPasskeys
     .map((credential) => [
       credential.id,
@@ -96,9 +101,9 @@ export async function handleSync(request: Request, env: Env, userId: string): Pr
       credential.encryptedUserKey && credential.encryptedPublicKey && credential.encryptedPrivateKey ? '1' : '0',
     ].join(':'))
     .join(',');
-  const cacheRequest = buildSyncCacheRequest(request, userId, revisionDate, accountPasskeyCacheTag, excludeDomains, excludeSends, preserveRepairableUris);
+  const cacheRequest = buildSyncCacheRequest(request, userId, revisionDate, accountPasskeyCacheTag, hasTwoFactorPasskey, excludeDomains, excludeSends, preserveRepairableUris);
   // 版本戳已就绪 ⇒ 先看条件请求：命中 304 就连缓存查找与 13.4 KB 传输都省了。
-  const syncEtag = await buildSyncEtag(revisionDate, user.updatedAt ?? null, accountPasskeyCacheTag, excludeDomains, excludeSends, preserveRepairableUris);
+  const syncEtag = await buildSyncEtag(revisionDate, user.updatedAt ?? null, accountPasskeyCacheTag, hasTwoFactorPasskey, excludeDomains, excludeSends, preserveRepairableUris);
   if (matchesIfNoneMatch(request, syncEtag)) {
     return notModifiedResponse(syncEtag, SYNC_CACHE_CONTROL);
   }
@@ -120,7 +125,7 @@ export async function handleSync(request: Request, env: Env, userId: string): Pr
   const userDecryptionOptions = buildUserDecryptionOptions(user, webAuthnPrfOptions[0] || null);
   const validFolderIds = new Set(folders.map((folder) => folder.id));
 
-  const profile: ProfileResponse = await buildProfileResponse(user, env);
+  const profile: ProfileResponse = await buildProfileResponse(user, env, { hasTwoFactorPasskey });
 
   const cipherResponses: CipherResponse[] = [];
   for (const cipher of ciphers) {

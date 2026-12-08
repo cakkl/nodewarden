@@ -425,16 +425,21 @@ test('影响响应的查询开关也计入 ETag（不同形状的响应不会互
 test('未排除 domains 时，版本标带上全局等价域名表版本', async () => {
   // 部署更新了全局域名表、而用户的库修订号没变 ⇒ 少了这个分量就会一直回 304，
   // 客户端看不到新的全局域名映射。
-  const withDomains = await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', false, false, false);
-  const withoutDomains = await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', true, false, false);
+  const withDomains = await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', false, false, false, false);
+  const withoutDomains = await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', false, true, false, false);
   assert.notEqual(withDomains, withoutDomains, '带不带 domains 的响应形状不同 ⇒ 版本标必须不同');
   assert.match(withDomains, /-[0-9a-f]{16}-/, '应包含全局表的内容哈希（16 位 hex）');
   assert.doesNotMatch(withoutDomains, /-[0-9a-f]{16}-/, '排除了 domains 就不该再带全局表版本');
 
   // 同参数可复现（否则每次请求都回 200，条件请求形同虚设）
   assert.equal(
-    await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', false, false, false),
+    await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', false, false, false, false),
     withDomains
   );
 });
 
+test('通行密钥 2FA 开关变化必须改变 ETag（否则客户端拿 304 一直用旧的 twoFactorEnabled）', async () => {
+  const withoutPasskey = await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', false, false, false, false);
+  const withPasskey = await buildSyncEtag('rev-1', 'user-1', 'passkey-tag', true, false, false, false);
+  assert.notEqual(withoutPasskey, withPasskey, 'profile.twoFactorEnabled 会变 ⇒ 版本标必须跟着变');
+});
