@@ -596,7 +596,8 @@ export async function handleToken(request: Request, env: Env): Promise<Response>
         if (!recoveryCodeEquals(normalizedTwoFactorToken, user.totpRecoveryCode)) {
           return recordFailedTwoFactorAndBuildResponse(rateLimit, loginIdentifier);
         }
-        // 与 `/identity/accounts/recover-2fa` 同一实现：停用全部提供程序（含邮件 2FA）+ 轮换恢复码。
+        // 与 `/identity/accounts/recover-2fa` 同一实现：停用全部提供程序（含邮件 2FA）
+        // + 轮换恢复码 + 吊销「记住此设备」令牌。别再内联一份 —— 两条入口必然漂移。
         await resetTwoFactorByRecoveryCode(env, storage, user);
         // 2FA 被恢复码停用属于安全事件，必须留痕（否则审计里只剩一条普通登录成功）。
         safeWriteAuditEvent(env, {

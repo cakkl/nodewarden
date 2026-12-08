@@ -9,7 +9,11 @@ export async function buildProfileResponse(
   env?: Env,
   // `mailAvailable` 可由调用方传入（profile 与邮箱验证状态共用同一次查询），
   // 传 Promise 可与其它查询并行；不传则行为与以前完全一致。
-  options: { mailAvailable?: boolean | Promise<boolean> } = {}
+  // `hasTwoFactorPasskey`：通行密钥 2FA 也算「已启用两步登录」，客户端据此决定是否提示开启。
+  options: {
+    mailAvailable?: boolean | Promise<boolean>;
+    hasTwoFactorPasskey?: boolean;
+  } = {}
 ): Promise<ProfileResponse> {
   const organizations: any[] = [];
   const accountKeys = buildAccountKeys(user);
@@ -37,7 +41,7 @@ export async function buildProfileResponse(
     usesKeyConnector: false,
     masterPasswordHint: user.masterPasswordHint,
     culture: 'en-US',
-    twoFactorEnabled: !!user.totpSecret || isYubiKeyEnabled(user),
+    twoFactorEnabled: !!user.totpSecret || isYubiKeyEnabled(user) || options.hasTwoFactorPasskey === true,
     yubikeyEnabled: isYubiKeyEnabled(user),
     key: user.key,
     privateKey: user.privateKey,

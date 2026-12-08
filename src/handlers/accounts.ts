@@ -553,13 +553,14 @@ async function sendPasswordHintMail(
  * 并进 profile 是为了省掉一次独立请求（`/api/accounts/email-verification`）—— 那一步也要算 mail
  * 可用性，与 profile 里这次重复 ⇒ 合并后少一次请求与一次 Worker 调用，mail 可用性只查一次。
  */
-async function profileWithEmailVerification(user: User, env: Env): Promise<Response> {
+async function profileWithEmailVerification(user: User, env: Env, storage: StorageService): Promise<Response> {
   const mailAvailable = isMailDeliveryAvailableSoft(env);
-  const [profile, emailVerification] = await Promise.all([
+  const [profile, emailVerification, hasTwoFactorPasskey] = await Promise.all([
     buildProfileResponse(user, env, { mailAvailable }),
     buildEmailVerificationState(user, mailAvailable, env.DB),
+    storage.countAccountPasskeyCredentialsByUserId(user.id, 'twoFactor').then((n) => n > 0).catch(() => false),
   ]);
-  return jsonResponse({ ...profile, emailVerification });
+  return jsonResponse({ ...profile, emailVerification, twoFactorEnabled: profile.twoFactorEnabled || hasTwoFactorPasskey });
 }
 
 // GET /api/accounts/profile
@@ -568,7 +569,7 @@ export async function handleGetProfile(request: Request, env: Env, userId: strin
   const storage = new StorageService(env.DB);
   const user = await storage.getUserById(userId);
   if (!user) return errorResponse('User not found', 404);
-  return profileWithEmailVerification(user, env);
+  return profileWithEmailVerification(user, env, storage);
 }
 
 // PUT /api/accounts/profile
@@ -611,8 +612,7 @@ export async function handleUpdateProfile(request: Request, env: Env, userId: st
       ...auditRequestMetadata(request),
     },
   });
-
-  return profileWithEmailVerification(user, env);
+  return profileWithEmailVerification(user, env, storage);
 }
 
 // 新设备验证（NDV）的设置响应。
@@ -1563,7 +1563,8 @@ export async function handleRecoverTwoFactor(request: Request, env: Env): Promis
     return errorResponse('Invalid credentials or recovery code', 400);
   }
 
-  // 与登录请求里的提供程序 8 同一实现：停用全部提供程序（含邮件 2FA）+ 轮换恢复码 + 清会话。
+  // 与登录请求里的提供程序 8 同一实现：停用全部提供程序（含邮件 2FA）+ 轮换恢复码 + 清会话
+  // + 吊销「记住此设备」令牌。⚠️ 别再内联一份 —— 两条入口各写一次必然漂移（历史已发生过）。
   const newRecoveryCode = await resetTwoFactorByRecoveryCode(env, storage, user);
   await rateLimit.clearLoginAttempts(recoverLimitKey);
   await auditAndNotify(env, {

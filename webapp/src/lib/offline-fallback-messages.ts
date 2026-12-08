@@ -7,6 +7,7 @@ import es from './i18n/locales/es';
 import fi from './i18n/locales/fi';
 import fr from './i18n/locales/fr';
 import it from './i18n/locales/it';
+import ja from './i18n/locales/ja';
 import ru from './i18n/locales/ru';
 import sv from './i18n/locales/sv';
 import zhCN from './i18n/locales/zh-CN';
@@ -25,5 +26,6 @@ export const OFFLINE_FALLBACK_MESSAGES: Record<string, string> = {
   de: de[MESSAGE_KEY],
   fr: fr[MESSAGE_KEY],
   it: it[MESSAGE_KEY],
+  ja: ja[MESSAGE_KEY],
   sv: sv[MESSAGE_KEY],
 };
