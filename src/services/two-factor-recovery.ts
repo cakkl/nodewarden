@@ -41,6 +41,9 @@ export async function resetTwoFactorByRecoveryCode(
   // 这两项走专用写入（`saveUser` 是定列覆盖，不含它们，与 mail_opt_in 同理）。
   await saveUserPreferences(env.DB, user.id, { twoFactorEmailEnabled: false });
   await clearChallengeCode(env.DB, user.id);
+  // 「记住此设备 30 天」的令牌**不能留**：校验它只看 user id + 设备标识（不比对安全戳），
+  // 留着等于给拿到旧令牌的人一条绕过 2FA 的旁路 —— 恰好抵消了这次重置。
+  await storage.deleteTrustedTwoFactorTokensByUserId(user.id);
   // 提供程序全空 ⇒ 默认值也归零（留着就是一个永远不生效的偏好）。
   await reconcileDefaultTwoFactorProvider(env.DB, storage, user);
   // 会话失效：安全戳能让访问令牌作废，刷新令牌再显式删掉，不留换新令牌的口子。
