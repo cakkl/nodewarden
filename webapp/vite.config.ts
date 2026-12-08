@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
-import { OFFLINE_FALLBACK_MESSAGES } from './src/lib/offline-fallback-messages';
+import { OFFLINE_FALLBACK_MESSAGES } from './src/lib/offline-fallback-messages.ts';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 
