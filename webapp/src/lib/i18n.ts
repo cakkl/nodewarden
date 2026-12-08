@@ -20,7 +20,8 @@ export type Locale =
   | 'de'
   | 'fr'
   | 'it'
-  | 'sv';
+  | 'sv'
+  | 'ja';
 
 const LOCALE_STORAGE_KEY = 'nodewarden.locale';
 
@@ -37,6 +38,7 @@ export const AVAILABLE_LOCALES: readonly { value: Locale; label: string }[] = [
   { value: 'fr', label: 'Français' },
   { value: 'it', label: 'Italiano' },
   { value: 'sv', label: 'Svenska' },
+  { value: 'ja', label: '日本語' },
 ];
 
 let locale: Locale = resolveInitialLocale();
@@ -105,6 +107,7 @@ function localeFromLanguageTag(tag: string): Locale | null {
   if (normalized.startsWith('fr')) return 'fr';
   if (normalized.startsWith('it')) return 'it';
   if (normalized.startsWith('sv')) return 'sv';
+  if (normalized.startsWith('ja')) return 'ja';
   if (normalized.startsWith('en')) return 'en';
   return null;
 }
@@ -145,6 +148,7 @@ const localeLoaders: Record<Locale, () => Promise<{ default: MessageTable }>> = 
   fr: () => import('./i18n/locales/fr'),
   it: () => import('./i18n/locales/it'),
   sv: () => import('./i18n/locales/sv'),
+  ja: () => import('./i18n/locales/ja'),
 };
 
 function localeToHtmlLang(value: Locale): string {

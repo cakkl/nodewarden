@@ -48,6 +48,16 @@ test('源码护栏：共享实现必须停用全部提供程序，并清掉待�
   assert.match(source, /deleteRefreshTokensByUserId\(/, '应删掉刷新令牌');
 });
 
+test('源码护栏：必须吊销「记住此设备」令牌，否则重置后仍可绕过 2FA', () => {
+  const source = readSource('services/two-factor-recovery.ts');
+  assert.match(
+    source,
+    /deleteTrustedTwoFactorTokensByUserId\(/,
+    '残留的 remember-me 令牌在 30 天有效期内能单独通过 2FA（校验只看 user id + 设备标识，' +
+      '不比对安全戳）⇒ 重置等于白做'
+  );
+});
+
 test('行为：/recover-2fa 必须一并停用邮件 2FA，并轮换恢复码、清空默认偏好', async () => {
   const handle = await createSchemaDatabase();
   const env = { DB: handle.db, JWT_SECRET: TEST_JWT_SECRET } as unknown as Env;
@@ -91,6 +101,50 @@ test('行为：/recover-2fa 必须一并停用邮件 2FA，并轮换恢复码、
     assert.equal(row.def, null, '全部停用后默认偏好也要清空');
     assert.notEqual(row.code, oldRecoveryCode, '恢复码必须轮换');
     assert.equal(body.newRecoveryCode, row.code, '响应里的新恢复码必须是落库的那一个');
+  } finally {
+    handle.close();
+  }
+});
+
+test('行为：重置后「记住此设备」令牌必须失效（否则 30 天内仍能绕过 2FA）', async () => {
+  const handle = await createSchemaDatabase();
+  const env = { DB: handle.db, JWT_SECRET: TEST_JWT_SECRET } as unknown as Env;
+  const userId = '9c3b2a10-0000-4000-8000-000000000002';
+  const userEmail = 'recover-remember@example.test';
+  const clientHash = 'client-side-hash-of-master-password';
+  const oldRecoveryCode = 'RECOVERYCODEABCDEFGH';
+  const deviceIdentifier = 'device-abc';
+  const trustedToken = 'trusted-token-before-reset';
+
+  insertUser(handle.connection, userId, {
+    email: userEmail,
+    masterPasswordHash: await new AuthService(env).hashPasswordServer(clientHash),
+  });
+  handle.connection
+    .prepare(
+      'UPDATE users SET totp_secret = ?, totp_recovery_code = ?, email_verified = 1 WHERE id = ?'
+    )
+    .run('JBSWY3DPEHPK3PXP', oldRecoveryCode, userId);
+  // 重置前先签发一枚「记住此设备」令牌（30 天有效）
+  handle.connection
+    .prepare('INSERT INTO trusted_two_factor_device_tokens (token, user_id, device_identifier, expires_at) VALUES (?, ?, ?, ?)')
+    .run(trustedToken, userId, deviceIdentifier, Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  try {
+    const response = await handleRecoverTwoFactor(
+      new Request('https://vault.example.test/identity/accounts/recover-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.6' },
+        body: JSON.stringify({ email: userEmail, masterPasswordHash: clientHash, recoveryCode: oldRecoveryCode }),
+      }),
+      env
+    );
+    assert.equal(response.status, 200);
+
+    const remaining = handle.connection
+      .prepare('SELECT COUNT(*) AS n FROM trusted_two_factor_device_tokens WHERE user_id = ?')
+      .get(userId) as { n: number };
+    assert.equal(remaining.n, 0, '重置后残留的令牌会单方面通过 2FA 校验（passedByRememberToken 只看 user id）');
   } finally {
     handle.close();
   }
