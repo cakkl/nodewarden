@@ -13,10 +13,11 @@ import de from './locales/de';
 import fr from './locales/fr';
 import it from './locales/it';
 import ja from './locales/ja';
+import ar from './locales/ar';
 import sv from './locales/sv';
 import { renderTestMail, renderVerificationMail, renderTwoFactorMail, renderSendOtpMail, renderNewDeviceVerificationMail, renderUserVerificationMail, renderChangeEmailMail, renderPasswordHintMail, renderNotificationMail, DEFAULT_MAIL_TIMEZONE, type MailRenderContext, type NotificationMailInput, type RenderedMail, type TestMailInput, type VerificationMailInput } from './templates';
 
-export type MailLocale = 'en' | 'zh-CN' | 'zh-TW' | 'ru' | 'es' | 'fi' | 'de' | 'fr' | 'it' | 'sv' | 'ja';
+export type MailLocale = 'en' | 'zh-CN' | 'zh-TW' | 'ru' | 'es' | 'fi' | 'de' | 'fr' | 'it' | 'sv' | 'ja' | 'ar';
 
 export const DEFAULT_MAIL_LOCALE: MailLocale = 'en';
 
@@ -31,6 +32,7 @@ const COPY: Record<MailLocale, MailCopy> = {
   fr,
   it,
   ja,
+  ar,
   sv,
 };
 

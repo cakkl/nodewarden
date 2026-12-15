@@ -61,7 +61,7 @@
 }
 
 .dialog-card .field {
-  @apply text-left;
+  @apply text-start;
 }
 
 .dialog-title {
@@ -123,7 +123,7 @@
 }
 
 .two-factor-method-label {
-  @apply px-1 text-left text-sm font-extrabold;
+  @apply px-1 text-start text-sm font-extrabold;
   color: var(--muted);
 }
 
@@ -132,11 +132,11 @@
 }
 
 .import-summary-dialog {
-  @apply relative max-w-[520px] pt-4 text-left;
+  @apply relative max-w-[520px] pt-4 text-start;
 }
 
 .import-summary-close {
-  @apply absolute right-2.5 top-2.5 cursor-pointer border-0 bg-transparent text-2xl leading-none text-slate-500;
+  @apply absolute inset-e-2.5 top-2.5 cursor-pointer border-0 bg-transparent text-2xl leading-none text-slate-500;
 }
 
 .import-summary-close:hover {
@@ -160,13 +160,13 @@
 }
 
 .import-summary-table th {
-  @apply bg-slate-50 text-left;
+  @apply bg-slate-50 text-start;
   color: #475467;
 }
 
 .import-summary-table td:last-child,
 .import-summary-table th:last-child {
-  @apply w-24 text-right;
+  @apply w-24 text-end;
 }
 
 .import-summary-table tbody tr:last-child td {
@@ -185,7 +185,7 @@
 }
 
 .import-summary-failed-list ul {
-  @apply m-0 pl-[18px];
+  @apply m-0 ps-[18px];
 }
 
 .import-summary-failed-list li + li {
@@ -195,7 +195,7 @@
 .toast-stack {
   @apply fixed grid list-none gap-2.5 p-0;
   top: 16px;
-  right: 16px;
+  inset-inline-end: 16px;
   z-index: 1400;
   width: min(420px, calc(100vw - 20px));
   margin: 0;
@@ -229,7 +229,7 @@
 }
 
 .toast-text {
-  @apply pr-2.5 font-bold;
+  @apply pe-2.5 font-bold;
 }
 
 .toast-close {
@@ -259,7 +259,7 @@
 }
 
 .toast-progress {
-  @apply absolute bottom-0 left-0 h-[3px] w-full;
+  @apply absolute bottom-0 inset-s-0 h-[3px] w-full;
   /* 对比度实测：0.2 ⇒ 1.52:1（≈不可见）；0.5 ⇒ 3.3:1（过 WCAG 3:1 线）。
      深色模式另有一套算过的值，见 dark.css #14。 */
   background: rgba(15, 23, 42, 0.5);
@@ -275,7 +275,7 @@
 /* 只出现一次的令牌明文：**整条换行**显示（弹窗内宽约 460px，94 字符一行放不下，
    而这是不可再得的凭据 —— 看全比横向滚动重要）。`user-select: all` 让点一下即全选。 */
 .dialog-token-value {
-  @apply block rounded-xl border p-3 text-left;
+  @apply block rounded-xl border p-3 text-start;
   margin-bottom: 10px;
   background: color-mix(in srgb, var(--primary) 6%, var(--panel));
   border-color: color-mix(in srgb, var(--primary) 22%, var(--line));
