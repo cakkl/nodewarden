@@ -21,7 +21,8 @@ export type Locale =
   | 'fr'
   | 'it'
   | 'sv'
-  | 'ja';
+  | 'ja'
+  | 'ar';
 
 const LOCALE_STORAGE_KEY = 'nodewarden.locale';
 
@@ -39,6 +40,7 @@ export const AVAILABLE_LOCALES: readonly { value: Locale; label: string }[] = [
   { value: 'it', label: 'Italiano' },
   { value: 'sv', label: 'Svenska' },
   { value: 'ja', label: '日本語' },
+  { value: 'ar', label: 'العربية' },
 ];
 
 let locale: Locale = resolveInitialLocale();
@@ -108,6 +110,7 @@ function localeFromLanguageTag(tag: string): Locale | null {
   if (normalized.startsWith('it')) return 'it';
   if (normalized.startsWith('sv')) return 'sv';
   if (normalized.startsWith('ja')) return 'ja';
+  if (normalized.startsWith('ar')) return 'ar';
   if (normalized.startsWith('en')) return 'en';
   return null;
 }
@@ -149,7 +152,10 @@ const localeLoaders: Record<Locale, () => Promise<{ default: MessageTable }>> = 
   it: () => import('./i18n/locales/it'),
   sv: () => import('./i18n/locales/sv'),
   ja: () => import('./i18n/locales/ja'),
+  ar: () => import('./i18n/locales/ar'),
 };
+
+const RTL_LOCALES: ReadonlySet<Locale> = new Set<Locale>(['ar']);
 
 function localeToHtmlLang(value: Locale): string {
   return value;
@@ -160,7 +166,9 @@ let activeLocale: Locale | null = null;
 
 function syncDocumentLanguage(): void {
   if (typeof document === 'undefined') return;
+  // `dir` 按**实际生效**的语言算：文案包加载失败会兜底成英文，那时不该还停在 RTL。
   document.documentElement.lang = localeToHtmlLang(activeLocale ?? locale);
+  document.documentElement.dir = RTL_LOCALES.has(activeLocale ?? locale) ? 'rtl' : 'ltr';
 }
 
 async function loadLocaleMessages(next: Locale): Promise<MessageTable> {

@@ -50,7 +50,7 @@
 
   .app-side {
     @apply grid items-start gap-2;
-    border-right: none;
+    border-inline-end: none;
     border-bottom: 1px solid #d9e0ea;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-self: start;
@@ -349,7 +349,7 @@
   }
 
   .sort-trigger.sort-trigger-labeled .btn-icon {
-    @apply mr-0;
+    @apply me-0;
   }
 
   .desktop-create-menu-wrap {
@@ -397,7 +397,7 @@
   }
 
   .mobile-fab-wrap {
-    @apply fixed right-3.5 z-[45];
+    @apply fixed inset-e-3.5 z-[45];
     bottom: calc(14px + var(--mobile-tabbar-height, 70px) + env(safe-area-inset-bottom));
   }
 
@@ -420,8 +420,8 @@
   }
 
   .mobile-fab-wrap .create-menu {
-    left: auto;
-    right: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
     top: auto;
     bottom: calc(100% + 10px);
   }
@@ -447,7 +447,7 @@
   }
 
   .mobile-detail-sheet {
-    @apply fixed left-0 right-0 z-[35] block overflow-auto opacity-0;
+    @apply fixed inset-s-0 inset-e-0 z-[35] block overflow-auto opacity-0;
     top: calc(var(--mobile-topbar-height) + env(safe-area-inset-top));
     bottom: calc(var(--mobile-tabbar-height) + env(safe-area-inset-bottom));
     background: transparent;
@@ -469,7 +469,7 @@
   }
 
   .mobile-panel-head {
-    @apply mb-2.5 ml-2.5 mr-2.5 flex items-center;
+    @apply mb-2.5 ms-2.5 me-2.5 flex items-center;
   }
 
   .mobile-panel-back {
@@ -479,7 +479,7 @@
   .mobile-detail-sheet > .detail-switch-stage,
   .mobile-detail-sheet > .card,
   .mobile-detail-sheet > .empty {
-    @apply ml-2.5 mr-2.5;
+    @apply ms-2.5 me-2.5;
   }
 
   .detail-col .card,
@@ -517,8 +517,8 @@
   .mobile-detail-sheet > .detail-switch-stage,
   .mobile-detail-sheet > .card,
   .mobile-detail-sheet > .empty {
-    margin-left: 8px;
-    margin-right: 8px;
+    margin-inline-start: 8px;
+    margin-inline-end: 8px;
   }
 
   .mobile-detail-sheet .card {
@@ -593,11 +593,11 @@
   }
 
   .mobile-detail-sheet .input-action-wrap .input {
-    padding-right: 42px;
+    padding-inline-end: 42px;
   }
 
   .mobile-detail-sheet .input-icon-btn {
-    right: 6px;
+    inset-inline-end: 6px;
     width: 30px;
     height: 30px;
   }
@@ -900,8 +900,8 @@
 
 .toast-stack {
   top: 10px;
-  left: 10px;
-  right: 10px;
+  inset-inline-start: 10px;
+  inset-inline-end: 10px;
   width: auto;
 }
 }
@@ -1381,12 +1381,12 @@
   }
 
   .backup-help-bubble {
-    left: 0;
+    inset-inline-start: 0;
     transform: translate(0, -4px);
   }
 
   .backup-help-bubble::before {
-    left: 16px;
+    inset-inline-start: 16px;
     transform: rotate(45deg);
   }
 
