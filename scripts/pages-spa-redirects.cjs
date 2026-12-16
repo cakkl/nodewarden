@@ -48,9 +48,5 @@ if (!markerPattern.test(templateHtml)) {
 }
 fs.writeFileSync(notFoundFile, templateHtml.replace(markerPattern, `$1${payload}$2`), 'utf8');
 
-// 规则按顺序匹配、第一条生效，所以 `/assets/*` 必须在 SPA 回退之前。
-// 它只对缺失的资源生效（静态文件优先于 `_redirects`）。
-fs.writeFileSync(
-  path.join(distDir, '_redirects'),
-  ['/assets/* /404.html 404', '/* /index.html 200', ''].join('\n')
-);
+// 不生成 `_redirects`：Workers 静态资源不支持 404 重写，且 `/* /index.html 200` 会被判循环拒部署；
+// demo 是 assets-only Worker，SPA 回退靠 cloudflare.config.ts 的 notFoundHandling。

@@ -434,7 +434,7 @@ export function getClientIdentifier(request: Request): string | null {
     if (normalized) return normalized;
   }
 
-  // Local dev (wrangler dev / localhost): allow a deterministic loopback identifier.
+  // Local dev (cf dev / localhost): allow a deterministic loopback identifier.
   if (isLocalRequest(request)) {
     return 'ip4:127.0.0.1';
   }

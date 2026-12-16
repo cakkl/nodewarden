@@ -16,6 +16,7 @@ import {
 } from '../services/backup-uploader';
 import { getBlobObject } from '../services/blob-store';
 import { StorageService } from '../services/storage';
+import { withDurableExports } from './exports';
 import { notifyUserBackupProgress, notifyUserBackupRestoreProgress } from './notifications-hub';
 import {
   executeConfiguredBackup,
@@ -112,11 +113,13 @@ function scheduledBackupCompleted(
 
 export class BackupTransferRunner {
   private lastHeartbeatAt = 0;
+  private readonly state: DurableObjectState;
+  private readonly env: Env;
 
-  constructor(
-    private readonly state: DurableObjectState,
-    private readonly env: Env
-  ) {
+  constructor(state: DurableObjectState, env: Env) {
+    this.state = state;
+    // DO 内 this.env 没有入口那次注入（state.exports 与 ctx.exports 同义）；这里要调 env.NOTIFICATIONS_HUB。
+    this.env = withDurableExports(env, state);
   }
 
   private async acquireJob(reason: string): Promise<string | null> {

@@ -8,7 +8,7 @@
   "compilerOptions": {
     "types": ["@cloudflare/workers-types", "node"]
   },
-  "include": ["src/**/*", "shared/**/*", "scripts/**/*"],
+  "include": ["src/**/*", "shared/**/*", "scripts/**/*", "cloudflare.config.ts"],
   "exclude": [
     "node_modules",
     "scripts/web-crypto-availability.test.ts",

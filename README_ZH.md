@@ -78,9 +78,9 @@
 
 - 页面提示缺少 `JWT_SECRET` 时，到 Workers 设置里添加 Secret。正式环境至少使用 32 个字符以上的随机字符串，不要使用临时值或示例值。
 
-- 如需隐藏 Web Vault，在 Workers 的“设置 → 变量和机密”中添加文本变量 `HIDE_WEB_VAULT`，值设为 `1`。启用后，服务器上的前端页面和静态资源统一返回 `404 Not Found`，Bitwarden 客户端所需的登录、同步、附件、图标、通知等服务端接口仍可使用；已经安装或缓存的 PWA 可以继续使用本地前端。删除该变量（或将值改为非 `1`）即可恢复服务器上的 Web Vault。
+- 如需隐藏 Web Vault，在 Workers 的“设置 → 变量和机密”中添加 **Secret** `HIDE_WEB_VAULT`，值设为 `1`。启用后，服务器上的前端页面和静态资源统一返回 `404 Not Found`，Bitwarden 客户端所需的登录、同步、附件、图标、通知等服务端接口仍可使用；已经安装或缓存的 PWA 可以继续使用本地前端。删除该 Secret（或将值改为非 `1`）即可恢复服务器上的 Web Vault。请用 Secret 而不是明文变量：每次部署都会把明文变量替换成 `cloudflare.config.ts` 里声明的那批，而 Secret 会被保留。
 
-- 这套流程里，用户实际做的是把代码交给 Cloudflare 构建并部署。代码里的 `wrangler.toml` 或 `wrangler.kv.toml` 决定绑定名，Worker 第一次处理请求时会自动初始化 D1 schema，不需要用户上传 SQL。
+- 这套流程里，用户实际做的是把代码交给 Cloudflare 构建并部署。代码里的 `cloudflare.config.ts` 决定绑定名，Worker 第一次处理请求时会自动初始化 D1 schema，不需要用户上传 SQL。
 
 
 > [!TIP] 
@@ -122,18 +122,13 @@ git clone https://github.com/shuaiplus/NodeWarden.git
 cd NodeWarden
 
 npm install
-npx wrangler login
+npx cf auth login
 
 # 默认：R2 模式
 npm run deploy
 
 # 可选：KV 模式
 npm run deploy:kv
-#  首次部署会把账号里的 KV 命名空间 id 写回 wrangler.kv.toml（记得把这次改动一并提交）。
-#  若账号里已有「标题相近但名字不完全一致」的命名空间，脚本会停下来让你显式选择，
-#  而不是替你猜（猜错会把附件写进另一个库）：
-#    node scripts/ensure-kv.cjs --id <32 位 hex>   # 复用其中一个
-#    node scripts/ensure-kv.cjs --force-new        # 确实要新建
 
 # 本地开发
 npm run dev

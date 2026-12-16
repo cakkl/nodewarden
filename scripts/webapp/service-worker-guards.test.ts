@@ -132,7 +132,7 @@ test('预缓存缺口可自查补齐（activate 时 + 页面发消息时）', ()
 
 test('theme-color 跟随应用主题，viewport 开放安全区', () => {
   const app = readSource('webapp/src/App.tsx');
-  const html = readSource('webapp/index.html');
+  const html = readSource('index.html');
   assert.match(
     app,
     /querySelector\('meta\[name="theme-color"\]'\)/,
