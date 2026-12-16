@@ -5,7 +5,7 @@
 // "发了哪些 SQL"，无法验证数据是否原样回来 —— 而那正是 round-trip 测试要回答的问题。
 //
 // 局限：node:sqlite 与真实 D1 不是同一实现（D1 另有代理层与限制），只能证明"读写逻辑在 SQLite 语义下
-// 自洽"，**不能替代** `wrangler dev` 上的真实端到端验证。实测：本地 Node 26 = SQLite 3.53.4，
+// 自洽"，**不能替代** `cf dev` 上的真实端到端验证。实测：本地 Node 26 = SQLite 3.53.4，
 // CI 的 Node 24.18.0 = 3.53.1，均无需 flag。
 import { DatabaseSync } from 'node:sqlite';
 import type { D1Database, D1Result } from '@cloudflare/workers-types';

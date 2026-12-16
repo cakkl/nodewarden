@@ -238,7 +238,7 @@ async function reportKv(token, accountId, start, end) {
     { label: 'actionType', get: (r) => r.dimensions.actionType },
     { label: 'requests', get: (r) => r.sum.requests },
   ]);
-  console.log('    注：若本实例用 R2 形态部署（wrangler.toml），这里会是空的 —— 属正常。');
+  console.log('    注：若本实例用 R2 形态部署（默认，`cf deploy`），这里会是空的 —— 属正常。');
 }
 
 async function reportD1(token, accountId, start, end) {
