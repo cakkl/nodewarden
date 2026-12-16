@@ -1,6 +1,7 @@
 import { Env } from './types';
 import { NotificationsHub } from './durable/notifications-hub';
 import { BackupTransferRunner } from './durable/backup-transfer-runner';
+import { withDurableExports } from './durable/exports';
 import { handleRequest } from './router';
 import { StorageService } from './services/storage';
 import { safeWriteAuditEvent } from './services/audit-events';
@@ -147,6 +148,8 @@ async function ensureDatabaseInitialized(env: Env): Promise<void> {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // DO 命名空间（NOTIFICATIONS_HUB / BACKUP_TRANSFER_RUNNER）由 ctx.exports 注入，见 src/durable/exports.ts。
+    env = withDurableExports(env, ctx);
     const normalizedRequest = normalizeRequestUrl(request);
     const requestPath = new URL(normalizedRequest.url).pathname;
 
@@ -188,6 +191,8 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     void controller;
+    // 同 fetch：DO 命名空间由 ctx.exports 注入。
+    env = withDurableExports(env, ctx);
     await ensureDatabaseInitialized(env);
     if (dbInitError) {
       console.error('Skipping scheduled tasks because DB init failed:', dbInitError);

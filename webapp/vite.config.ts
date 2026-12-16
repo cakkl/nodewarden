@@ -2,12 +2,17 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { cloudflare } from '@cloudflare/vite-plugin';
 import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { OFFLINE_FALLBACK_MESSAGES } from './src/lib/offline-fallback-messages.ts';
 
+/** 前端源码目录（本配置所在目录）。 */
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
+// Vite root 是仓库根（`cf` 从根运行 vite，产出 `.cloudflare/output/`，`cloudflare.config.ts` 也要在 root 下）：
+// 所以 index.html 在仓库根，publicDir 仍指向 webapp/public。
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /**
  * 离线兜底页（缓存全空 + 离线时唯一能看到的东西）。两条硬约束：
@@ -258,6 +263,8 @@ function pwaServiceWorkerPlugin(isDemo: boolean): Plugin {
   return {
     name: 'nodewarden-pwa-service-worker',
     generateBundle(_, bundle) {
+      // 接上 Cloudflare Vite 插件后 Worker（ssr）环境也会跑 generateBundle：SW 只属于客户端产物。
+      if (this.environment.name !== 'client') return;
       const urls = new Set<string>([
         '/',
         '/index.html',
@@ -298,12 +305,10 @@ function pwaServiceWorkerPlugin(isDemo: boolean): Plugin {
 }
 
 /**
- * demo 模式没有 wrangler 后端（8787），但前端仍会发探活请求（`/api/web-bootstrap?statusProbe=…`）。
- * 既不挂代理、SPA fallback 又不覆盖 `Accept: application/json` 的请求，于是浏览器控制台会刷 404 ——
- * 纯噪音，却极易被误读成业务代码出错（这就是本插件存在的理由）。
- *
- * 这里给 demo 装一个最小应答器：`/api/**` 一律返回 200 + 空 JSON。探针只要拿到任何同源响应就判定
- * “服务可达”，语义也是对的：demo 的“服务端”本来就是前端自己。
+ * demo 模式没有后端（跑在 5174：既不挂 `cf dev`，也没有 8787 上的服务），但前端仍会发探活请求
+ * （`/api/web-bootstrap?statusProbe=…`）—— SPA fallback 不覆盖 `Accept: application/json` ⇒ 控制台刷 404
+ * （纯噪音，易被误读成业务代码出错）。
+ * 给 demo 装个最小应答器：`/api/**` 一律 200 + 空 JSON；demo 的“服务端”本来就是前端自己。
  */
 function demoApiStubPlugin(): Plugin {
   return {
@@ -332,6 +337,8 @@ function searchIndexPolicyPlugin(isDemo: boolean): Plugin {
       );
     },
     generateBundle() {
+      // 同 pwaServiceWorkerPlugin：robots.txt 只属于客户端产物（Worker 环境会重复 emit）。
+      if (this.environment.name !== 'client') return;
       this.emitFile({
         type: 'asset',
         fileName: 'robots.txt',
@@ -347,7 +354,8 @@ export default defineConfig(({ mode }) => {
   const isDemo = mode === 'demo';
 
   return {
-    root: rootDir,
+    root: repoRoot,
+    publicDir: path.resolve(rootDir, 'public'),
     plugins: [
       // prefresh 曾因 `@prefresh/babel-plugin` 0.5.3 在 Babel 8 下无限递归（`getFirstParent` 爆栈）而关闭；
       // 0.5.4 修好后恢复默认开启 —— 版本由 package.json 的 overrides 锁定。
@@ -355,12 +363,26 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       searchIndexPolicyPlugin(isDemo),
       pwaServiceWorkerPlugin(isDemo),
-      // demo 没有后端，但仍会被探针请求 /api/** ⇒ 给一个最小应答，避免控制台噪音
-      ...(isDemo ? [demoApiStubPlugin()] : []),
+      // demo 是纯静态版本（没有 Worker）；其余模式由 Cloudflare Vite 插件接管
+      // （`cf dev` 跑前端 + 本地 Worker，构建产出 `.cloudflare/output/v1/`）。
+      ...(isDemo ? [demoApiStubPlugin()] : [cloudflare()]),
     ],
     define: {
       __NODEWARDEN_DEMO__: JSON.stringify(isDemo),
     },
+    // Worker 在 ssr 环境构建：sourcemap 供 cf deploy 上传（等价原 upload_source_maps），minify 对齐原 wrangler 行为。
+    ...(isDemo
+      ? {}
+      : {
+          environments: {
+            ssr: {
+              build: {
+                minify: true,
+                sourcemap: true,
+              },
+            },
+          },
+        }),
     resolve: {
       alias: {
         '@/lib/demo': path.resolve(rootDir, isDemo ? 'src/lib/demo.ts' : 'src/lib/demo.empty.ts'),
@@ -417,26 +439,10 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       fs: {
-        allow: [path.resolve(rootDir, '..')],
+        allow: [repoRoot],
       },
-      // demo 模式只跑前端（5174），并没有 wrangler 后端（8787）。
-      // 以前这里固定挂代理，于是网络状态探针 `/api/web-bootstrap` 会持续 ECONNREFUSED，
-      // vite 每次失败都打印 `http proxy error` —— 纯噪音，却极易被误读成业务代码出错。
-      // 不挂代理时请求落到 vite 自身、被 SPA fallback 成 200，探针据此判定“服务可达”，
-      // 语义也是对的：demo 的“服务端”就是前端自己。
-      ...(isDemo
-        ? {}
-        : {
-            proxy: {
-              '/api': 'http://127.0.0.1:8787',
-              '/identity': 'http://127.0.0.1:8787',
-              '/setup': 'http://127.0.0.1:8787',
-              '/icons': 'http://127.0.0.1:8787',
-              '/config': 'http://127.0.0.1:8787',
-              '/notifications': 'http://127.0.0.1:8787',
-              '/.well-known': 'http://127.0.0.1:8787',
-            },
-          }),
+      // 不再配 proxy：开发态走 `cf dev`（Vite 插件把请求交给本地 workerd 里的 Worker）；
+      // demo 没有后端，探针请求被 SPA fallback 成 200（demo 的“服务端”就是前端自己）。
     },
   };
 });

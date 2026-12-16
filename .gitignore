@@ -1,8 +1,9 @@
 # Dependencies
 node_modules/
 
-# Wrangler
+# Wrangler / Cloudflare CLI（cf）本地状态与产物
 .wrangler/
+.cloudflare/
 .dev.vars
 wrangler.my.toml
 RELEASE_NOTES.md

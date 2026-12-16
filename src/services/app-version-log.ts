@@ -102,7 +102,7 @@ async function trackAppVersion(env: Env): Promise<void> {
     metadata,
   });
 
-  // 双写一行到 console：实时排查时 wrangler tail 里也能直接看到。
+  // 双写一行到 console：实时排查时 `npx wrangler tail` 里也能直接看到。
   console.info('App version started', metadata);
 }
 
