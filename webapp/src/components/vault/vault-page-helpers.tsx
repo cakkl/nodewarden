@@ -13,7 +13,7 @@ import {
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { t } from '@/lib/i18n';
 import type { Cipher, CipherAttachment, CustomFieldType, VaultDraft, VaultDraftLoginUri } from '@/lib/types';
-import { firstCipherUri, hostFromUri, websiteIconUrl } from '@/lib/website-utils';
+import { firstCipherUri, hostFromUri, resolveCipherUri, websiteIconUrl } from '@/lib/website-utils';
 import { normalizeEquivalentDomain } from '@shared/domain-normalize';
 import WebsiteIcon from './WebsiteIcon';
 
@@ -569,14 +569,17 @@ export function draftFromCipher(cipher: Cipher): VaultDraft {
     draft.loginUsername = cipher.login.decUsername || '';
     draft.loginPassword = cipher.login.decPassword || '';
     draft.loginTotp = cipher.login.decTotp || '';
-    draft.loginUris = (cipher.login.uris || []).map((x) => ({
-      uri: x.decUri || x.uri || '',
-      match: x.match ?? null,
-      originalUri: x.decUri || x.uri || '',
-      extra: Object.fromEntries(
-        Object.entries(x as Record<string, unknown>).filter(([key]) => !['uri', 'match', 'decUri'].includes(key))
-      ),
-    }));
+    draft.loginUris = (cipher.login.uris || []).map((x) => {
+      const uri = resolveCipherUri(x);
+      return {
+        uri,
+        match: x.match ?? null,
+        originalUri: uri,
+        extra: Object.fromEntries(
+          Object.entries(x as Record<string, unknown>).filter(([key]) => !['uri', 'match', 'decUri'].includes(key))
+        ),
+      };
+    });
     draft.loginFido2Credentials = Array.isArray(cipher.login.fido2Credentials)
       ? cipher.login.fido2Credentials.map((credential) => ({ ...credential }))
       : [];

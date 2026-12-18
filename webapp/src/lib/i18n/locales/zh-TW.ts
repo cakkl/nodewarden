@@ -811,6 +811,7 @@ const zhTW: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET 正在使用預設示例值，請修改後再繼續",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET 未設定",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET 至少需要 32 個字元",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET 未設定或強度不足",
   "txt_server_error_master_password_hash_required": "需要驗證主密碼。",
   "txt_server_error_master_password_or_verification_required": "需要主密碼或使用者驗證權杖。",
   "txt_server_error_parameter_error": "請求參數錯誤",

@@ -2,7 +2,8 @@ import { decryptBw, decryptStr } from './crypto';
 import { looksLikeCipherString } from './app-support';
 import type { Cipher } from './types';
 
-async function decryptCipherField(
+/** 密文解不开（两条密钥都失败）返回 null；解密成功但为空串返回 ''，不得当成失败。 */
+async function decryptCipherFieldOrNull(
   value: string | null | undefined,
   itemEnc: Uint8Array,
   itemMac: Uint8Array,
@@ -10,7 +11,7 @@ async function decryptCipherField(
   userMac: Uint8Array,
   canFallbackToUserKey: boolean,
   onError?: () => void
-): Promise<string> {
+): Promise<string | null> {
   if (!value || typeof value !== 'string') return '';
   try {
     return await decryptStr(value, itemEnc, itemMac);
@@ -26,9 +27,21 @@ async function decryptCipherField(
   }
   if (looksLikeCipherString(value)) {
     onError?.();
-    return '';
+    return null;
   }
   return value;
+}
+
+async function decryptCipherField(
+  value: string | null | undefined,
+  itemEnc: Uint8Array,
+  itemMac: Uint8Array,
+  userEnc: Uint8Array,
+  userMac: Uint8Array,
+  canFallbackToUserKey: boolean,
+  onError?: () => void
+): Promise<string> {
+  return (await decryptCipherFieldOrNull(value, itemEnc, itemMac, userEnc, userMac, canFallbackToUserKey, onError)) ?? '';
 }
 
 async function decryptCipherObjectFields<T extends Record<string, unknown>>(
@@ -100,10 +113,23 @@ export async function decryptSingleCipher(
       decPassword: await decField(cipher.login.password || ''),
       decTotp: await decField(cipher.login.totp || ''),
       uris: await Promise.all(
-        (cipher.login.uris || []).map(async (uri) => ({
-          ...uri,
-          decUri: await decField(uri.uri || ''),
-        }))
+        (cipher.login.uris || []).map(async (uri) => {
+          const decUri = await decryptCipherFieldOrNull(
+            uri.uri || '',
+            itemEnc,
+            itemMac,
+            userEnc,
+            userMac,
+            canFallbackToUserKey,
+            onDecryptError
+          );
+          // 失败时不写 decUri（缺字段即「未解决」）；空串是合法结果，必须保留。
+          if (decUri === null) {
+            const { decUri: _previousDecUri, ...encryptedEntry } = uri;
+            return encryptedEntry;
+          }
+          return { ...uri, decUri };
+        })
       ),
     };
   }

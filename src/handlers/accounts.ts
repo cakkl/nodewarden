@@ -7,6 +7,7 @@ import { auditAndNotify } from '../services/security-notifications';
 import { jsonResponse, errorResponse, tooManyRequestsResponse } from '../utils/response';
 import { generateUUID } from '../utils/uuid';
 import { LIMITS } from '../config/limits';
+import { jwtSecretUnsafeReason } from '../utils/jwt-secret';
 import { isStoredApiKeyHash } from '../utils/api-key';
 import { findMatchingTotpCounter, isTotpEnabled, isValidTotpSecret } from '../utils/totp';
 import { createRecoveryCode, recoveryCodeEquals } from '../utils/recovery-code';
@@ -180,13 +181,6 @@ function normalizeRecoveryCodeInput(input: string): string {
 function normalizeMasterPasswordHint(input: string | null | undefined): string | null {
   const normalized = String(input || '').trim();
   return normalized ? normalized : null;
-}
-
-function jwtSecretUnsafeReason(env: Env): 'missing' | 'too_short' | null {
-  const secret = (env.JWT_SECRET || '').trim();
-  if (!secret) return 'missing';
-  if (secret.length < LIMITS.auth.jwtSecretMinLength) return 'too_short';
-  return null;
 }
 
 async function verifyUserSecret(

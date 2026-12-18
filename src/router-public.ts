@@ -34,6 +34,7 @@ import {
 } from './handlers/notifications';
 import { handlePublicUploadSendFile } from './handlers/sends';
 import { isSafeWebsiteIconContentType } from './utils/content-type';
+import { jwtSecretUnsafeReason, type JwtUnsafeReason } from './utils/jwt-secret';
 import { conditionalJsonResponse } from './utils/conditional-request';
 import { jsonResponse, unsupportedResponse } from './utils/response';
 import { isMailDeliveryAvailableSoft } from './services/mail-settings';
@@ -43,7 +44,6 @@ import { getConfiguredWebAuthnAllowedOrigins, isSameOriginWriteRequest } from '.
 import { buildConfigResponse, configEtag } from './config-response';
 
 type PublicRateLimiter = (category?: string, maxRequests?: number) => Promise<Response | null>;
-type JwtUnsafeReason = 'missing' | 'too_short' | null;
 
 export interface WebBootstrapResponse {
   defaultKdfIterations: number;
@@ -309,13 +309,7 @@ async function handleWebsiteIcon(env: Env, host: string, fallbackMode: 'default'
 }
 
 export async function buildWebBootstrapResponse(env: Env): Promise<WebBootstrapResponse> {
-  const secret = (env.JWT_SECRET || '').trim();
-  const jwtUnsafeReason =
-    !secret
-      ? 'missing'
-      : secret.length < LIMITS.auth.jwtSecretMinLength
-          ? 'too_short'
-          : null;
+  const jwtUnsafeReason = jwtSecretUnsafeReason(env);
   const storage = new StorageService(env.DB);
   const userCount = await storage.getUserCount();
 

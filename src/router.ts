@@ -6,13 +6,7 @@ import { LIMITS } from './config/limits';
 import { handleAuthenticatedRoute } from './router-authenticated';
 import { handlePublicRoute } from './router-public';
 import { handleSecretsApiRoute } from './handlers/secrets-api';
-
-function jwtSecretUnsafeReason(env: Env): 'missing' | 'too_short' | null {
-  const secret = (env.JWT_SECRET || '').trim();
-  if (!secret) return 'missing';
-  if (secret.length < LIMITS.auth.jwtSecretMinLength) return 'too_short';
-  return null;
-}
+import { jwtSecretUnsafeReason } from './utils/jwt-secret';
 
 function canServeWithUnsafeJwtSecret(path: string, method: string): boolean {
   if (method === 'OPTIONS') return true;

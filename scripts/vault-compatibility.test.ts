@@ -7,9 +7,10 @@ import { handlePublicUploadAttachment } from '../src/handlers/attachments';
 import { cipherToResponse } from '../src/handlers/ciphers';
 import { bytesToBase64, encryptBw, decryptStr } from '../webapp/src/lib/crypto';
 import { decryptSingleCipher } from '../webapp/src/lib/decrypt-cipher';
-import { updateCipher, buildCipherImportPayload, repairCipherKeyMismatches } from '../webapp/src/lib/api/vault';
+import { updateCipher, buildCipherImportPayload, repairCipherKeyMismatches, hasUnresolvedEncryptedFields } from '../webapp/src/lib/api/vault';
 import { importCipherToDraft } from '../webapp/src/lib/app-support';
 import { draftFromCipher } from '../webapp/src/components/vault/vault-page-helpers';
+import { firstCipherUri } from '../webapp/src/lib/website-utils';
 import { t as translate } from '../webapp/src/lib/i18n';
 
 const owner = '00000000-0000-4000-8000-000000000001';
@@ -188,7 +189,9 @@ test('sync canonicalizes stored login aliases and reports passkey-only two-step 
 test('direct attachment upload preserves the revision from metadata creation for a subsequent cipher save', async (ctx) => {
   const f = await fixture(ctx);
   f.env.JWT_SECRET = 'synthetic-attachment-test-secret-for-signing';
-  f.env.ATTACHMENTS.get = async () => null;
+  let blobGets = 0;
+  f.env.ATTACHMENTS.get = async () => { blobGets += 1; return null; };
+  f.env.ATTACHMENTS.list = async () => ({ objects: [], truncated: false, delimitedPrefixes: [] });
   let uploaded = '';
   f.env.ATTACHMENTS.put = async (_path: string, body: ReadableStream) => { uploaded = await new Response(body).text(); };
   const path = `/api/ciphers/${id}`;
@@ -202,6 +205,7 @@ test('direct attachment upload preserves the revision from metadata creation for
   }), f.env, id, metadata.attachmentId);
   assert.equal(upload.status, 201);
   assert.equal(uploaded, 'payload');
+  assert.equal(blobGets, 0, '上传前的存在性探测不得用 get（缺 key 会记 r2_get ERROR）');
   assert.equal((await f.storage.getCipherForUser(id, owner))?.updatedAt, lastKnownRevisionDate);
   assert.equal((await f.route(path, 'PUT', { name: await encrypt('Changed'), lastKnownRevisionDate })).status, 200);
   assert.equal((await f.route(path, 'PUT', { name: await encrypt('Stale'), lastKnownRevisionDate })).status, 400);
@@ -417,6 +421,64 @@ test('a draft cannot be saved into a different item after the selection changes'
   let requested = false;
   await assert.rejects(updateCipher(async () => { requested = true; return new Response(); }, session, { ...cipher, id: otherId }, draft));
   assert.equal(requested, false);
+});
+
+test('official-client empty-encrypted login URI decrypts to empty and is not reported as a decrypt failure', async (ctx) => {
+  const f = await fixture(ctx);
+  const itemEnc = new Uint8Array(32).fill(3);
+  const itemMac = new Uint8Array(32).fill(4);
+  const itemKey = new Uint8Array([...itemEnc, ...itemMac]);
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const emptyUri = await encryptBw(encode(''), itemEnc, itemMac);
+  const cipher = {
+    ...f.base,
+    key: await encryptBw(itemKey, enc, mac),
+    login: {
+      username: await encryptBw(encode('Username'), itemEnc, itemMac),
+      password: await encryptBw(encode('Password'), itemEnc, itemMac),
+      uris: [{ uri: emptyUri, uriChecksum: await encryptBw(encode('checksum'), itemEnc, itemMac), match: null }],
+    },
+  };
+  await f.storage.saveCipher(cipher);
+  const decrypted = await decryptSingleCipher(cipherToResponse(cipher) as any, enc, mac);
+
+  assert.equal(decrypted.unresolved, false, '空串是合法解密结果，不是解密失败');
+  assert.equal(decrypted.login?.uris?.[0]?.decUri, '');
+  assert.equal(firstCipherUri(decrypted), '', '列表/图标不得把密文当网站地址');
+  assert.equal(hasUnresolvedEncryptedFields(decrypted), false);
+
+  const draft = draftFromCipher(decrypted);
+  assert.deepEqual(draft.loginUris.map((entry) => entry.uri), [''], '编辑框应留空，不能填入密文');
+  draft.loginPassword = 'New password';
+  const saved = await updateCipher(
+    (path, init) => f.route(path, init!.method!, JSON.parse(init!.body as string)),
+    session,
+    decrypted,
+    draft
+  );
+  // 留空 URI 保存后应消失，不能把旧密文当明文二次加密
+  assert.equal(saved.login?.uris ?? null, null);
+  assert.equal((await f.storage.getCipherForUser(id, owner))?.login?.uris?.length ?? 0, 0);
+  const roundtrip = await decryptSingleCipher(saved, enc, mac);
+  assert.equal(roundtrip.login?.decPassword, 'New password');
+});
+
+test('genuinely undecryptable login URI stays unresolved and is not confused with an empty one', async (ctx) => {
+  const f = await fixture(ctx);
+  const wrongEnc = new Uint8Array(32).fill(9);
+  const wrongMac = new Uint8Array(32).fill(10);
+  const brokenUri = await encryptBw(new TextEncoder().encode('https://example.test'), wrongEnc, wrongMac);
+  const cipher = { ...f.base, login: { ...f.base.login, uris: [{ uri: brokenUri, match: null }] } };
+  await f.storage.saveCipher(cipher);
+  const decrypted = await decryptSingleCipher(cipherToResponse(cipher) as any, enc, mac);
+
+  assert.equal(decrypted.unresolved, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(decrypted.login?.uris?.[0] || {}, 'decUri'), false);
+  assert.equal(firstCipherUri(decrypted), brokenUri, '解密失败时才回退原始密文（详情页据此显示「解密失败」）');
+  const draft = draftFromCipher(decrypted);
+  assert.equal(draft.loginUris[0].uri, brokenUri);
+  assert.equal(hasUnresolvedEncryptedFields(decrypted), true);
+  assert.equal(hasUnresolvedEncryptedFields({ ...decrypted, unresolved: false }), true, 'decUri 缺失本身就是未解决信号');
 });
 
 test('automatic item-key repair preserves linked metadata and the intentional revision-date behavior', async (ctx) => {

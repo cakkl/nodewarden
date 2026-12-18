@@ -6,9 +6,9 @@ import { generateUUID } from '../utils/uuid';
 import { parsePagination, encodeContinuationToken } from '../utils/pagination';
 import { LIMITS } from '../config/limits';
 import {
+  blobObjectExists,
   getBlobStorageMaxBytes,
   getSendFileObjectKey,
-  getBlobObject,
   putBlobObject,
   deleteBlobObject,
 } from '../services/blob-store';
@@ -102,7 +102,7 @@ async function processSendFileUpload(
   }
 
   const path = getSendFileObjectKey(send.id, fileId);
-  if (await getBlobObject(env, path)) {
+  if (await blobObjectExists(env, path)) {
     return errorResponse('Send file has already been uploaded', 409);
   }
 

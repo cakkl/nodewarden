@@ -810,6 +810,7 @@ const de: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET verwendet den Standard-/Beispielwert. Bitte ändern Sie dies.",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET ist nicht festgelegt",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET muss mindestens 32 Zeichen lang sein",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET ist nicht festgelegt oder zu schwach",
   "txt_server_error_master_password_hash_required": "Überprüfung des Master-Passworts ist erforderlich.",
   "txt_server_error_master_password_or_verification_required": "Master-Passwort oder Benutzerverifizierungs-Token ist erforderlich.",
   "txt_server_error_parameter_error": "Parameterfehler",

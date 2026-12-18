@@ -726,6 +726,7 @@ const ja: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET が既定値（サンプル値）のままです。変更してください。",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET が設定されていません",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET は 32 文字以上にする必要があります",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET が設定されていないか、強度が不十分です",
   "txt_server_error_master_password_hash_required": "マスターパスワードの確認が必要です。",
   "txt_server_error_master_password_or_verification_required": "マスターパスワードまたはユーザー認証トークンが必要です。",
   "txt_server_error_parameter_error": "パラメーターエラー",

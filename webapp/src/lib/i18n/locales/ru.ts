@@ -810,6 +810,7 @@ const ru: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET использует значение по умолчанию/пример. Измените его.",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET не настроен",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET должен содержать не менее 32 символов",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET не настроен или слишком слабый",
   "txt_server_error_master_password_hash_required": "Требуется проверка мастер-пароля.",
   "txt_server_error_master_password_or_verification_required": "Требуется мастер-пароль или токен проверки пользователя.",
   "txt_server_error_parameter_error": "Ошибка параметров",

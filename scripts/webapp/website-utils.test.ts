@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { firstCipherUri, hostFromUri, websiteIconUrl } from '../../webapp/src/lib/website-utils';
+import { firstCipherUri, hostFromUri, resolveCipherUri, websiteIconUrl } from '../../webapp/src/lib/website-utils';
 import type { Cipher } from '../../webapp/src/lib/types';
 
 // ---------------------------------------------------------------- hostFromUri
@@ -80,6 +80,38 @@ test('firstCipherUri：没有可用 URI 时返回空串（而不是 undefined）
 
 test('firstCipherUri：返回值已去掉前后空白', () => {
   assert.equal(firstCipherUri(cipherWithUris([{ uri: '  https://example.com  ' }])), 'https://example.com');
+});
+
+// ---------------------------------------------------------------- resolveCipherUri
+
+test('resolveCipherUri：decUri 为空串时保持为空，不回退到原始密文', () => {
+  assert.equal(
+    resolveCipherUri({ uri: '2.aaaa|bbbb|cccc', decUri: '' }),
+    '',
+    '官方客户端会把留空的网站栏加密成空串的密文，解密结果为空串，不能回退密文'
+  );
+  assert.equal(
+    resolveCipherUri({ uri: '2.aaaa|bbbb|cccc' }),
+    '2.aaaa|bbbb|cccc',
+    '只有 decUri 缺失（解密失败）时才回退到原始 uri'
+  );
+  assert.equal(
+    resolveCipherUri({ uri: 'enc-1', decUri: 'https://decrypted.example' }),
+    'https://decrypted.example'
+  );
+});
+
+test('firstCipherUri：加密的空网站栏不会被当成网站地址', () => {
+  assert.equal(
+    firstCipherUri(cipherWithUris([{ uri: '2.aaaa|bbbb|cccc', decUri: '' }])),
+    '',
+    '解密成功但为空串，结果应为空而不是密文'
+  );
+  assert.equal(
+    firstCipherUri(cipherWithUris([{ uri: '2.aaaa|bbbb|cccc', decUri: '' }, { uri: '2.dddd|eeee|ffff', decUri: 'https://second.example' }])),
+    'https://second.example',
+    '空项应被跳过，取下一个有内容的'
+  );
 });
 
 // ---------------------------------------------------------------- websiteIconUrl

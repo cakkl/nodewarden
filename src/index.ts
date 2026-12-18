@@ -15,6 +15,7 @@ import {
   webVaultNotFoundResponse,
 } from './web-vault-visibility';
 import { withStaticCacheHeaders } from './static-asset-cache';
+import { injectBootStateIntoHtmlResponse, isHtmlNavigationPath } from './web-boot-inject';
 
 type DbInitState = 'idle' | 'initializing' | 'ready';
 
@@ -100,7 +101,18 @@ async function maybeServeAsset(request: Request, env: Env): Promise<Response | n
   const url = new URL(request.url);
   if (isBackendRequestPath(url.pathname)) return null;
 
-  const response = await env.ASSETS.fetch(request);
+  let assetRequest = request;
+  if (request.method === 'GET' && isHtmlNavigationPath(url.pathname)) {
+    // HTML 必须带注入脚本 ⇒ 不能走 304（304 无正文）
+    const headers = new Headers(request.headers);
+    if (headers.has('If-None-Match') || headers.has('If-Modified-Since')) {
+      headers.delete('If-None-Match');
+      headers.delete('If-Modified-Since');
+      assetRequest = new Request(request.url, { method: 'GET', headers });
+    }
+  }
+
+  let response = await env.ASSETS.fetch(assetRequest);
 
   if (url.pathname.startsWith(ASSET_PATH_PREFIX) && response.status === 200) {
     const contentType = String(response.headers.get('Content-Type') || '').toLowerCase();
@@ -110,6 +122,10 @@ async function maybeServeAsset(request: Request, env: Env): Promise<Response | n
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       });
     }
+  }
+
+  if (request.method === 'GET') {
+    response = await injectBootStateIntoHtmlResponse(response, env);
   }
 
   return addSearchIndexHeaders(request, withStaticCacheHeaders(url.pathname, response));

@@ -1,9 +1,15 @@
-import type { Cipher } from './types';
+import type { Cipher, CipherLoginUri } from './types';
+
+/** decUri 存在（含空串：官方客户端会把留空的网站栏也加密）时以它为准，缺失（解密失败）才退回 uri。 */
+export function resolveCipherUri(uri: Pick<CipherLoginUri, 'uri' | 'decUri'>): string {
+  if (typeof uri.decUri === 'string') return uri.decUri;
+  return uri.uri || '';
+}
 
 export function firstCipherUri(cipher: Cipher): string {
   const uris = cipher.login?.uris || [];
   for (const uri of uris) {
-    const raw = uri.decUri || uri.uri || '';
+    const raw = resolveCipherUri(uri);
     if (raw.trim()) return raw.trim();
   }
   return '';

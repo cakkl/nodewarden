@@ -302,16 +302,16 @@ function normalizeBootstrapResponse(boot: WebBootstrapResponse): Pick<InitialApp
   };
 }
 
-async function fetchBootstrapConfig(): Promise<WebBootstrapResponse> {
+async function fetchBootstrapConfig(): Promise<WebBootstrapResponse | null> {
   try {
     const resp = await fetch('/api/web-bootstrap', {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });
-    if (!resp.ok) return {};
-    return ((await resp.json()) as WebBootstrapResponse) || {};
+    if (!resp.ok) return null;
+    return ((await resp.json()) as WebBootstrapResponse) || null;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -376,12 +376,13 @@ export function readInitialAppBootstrapState(): InitialAppBootstrapState {
 
 export async function bootstrapAppSession(initial: InitialAppBootstrapState = readInitialAppBootstrapState()): Promise<BootstrapAppResult> {
   const remoteBoot = await fetchBootstrapConfig();
-  const normalizedBoot = normalizeBootstrapResponse(remoteBoot);
-  const defaultKdfIterations = normalizedBoot.defaultKdfIterations || initial.defaultKdfIterations;
-  const registrationInviteRequired = normalizedBoot.registrationInviteRequired ?? initial.registrationInviteRequired;
-  const websiteIconsEnabled = normalizedBoot.websiteIconsEnabled !== false;
+  // 远程结果优先：首屏注入的 JWT 警告在修好配置后要能被清掉；拿不到远程时才沿用注入值。
+  const normalizedBoot = remoteBoot ? normalizeBootstrapResponse(remoteBoot) : null;
+  const defaultKdfIterations = normalizedBoot?.defaultKdfIterations ?? initial.defaultKdfIterations;
+  const registrationInviteRequired = normalizedBoot?.registrationInviteRequired ?? initial.registrationInviteRequired;
+  const websiteIconsEnabled = normalizedBoot ? normalizedBoot.websiteIconsEnabled : initial.websiteIconsEnabled;
   setWebsiteIconsEnabled(websiteIconsEnabled);
-  const jwtWarning = normalizedBoot.jwtWarning ?? initial.jwtWarning;
+  const jwtWarning = normalizedBoot ? normalizedBoot.jwtWarning : initial.jwtWarning;
 
   if (jwtWarning) {
     return {
