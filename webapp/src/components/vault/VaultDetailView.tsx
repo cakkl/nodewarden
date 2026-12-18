@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AlertTriangle, Archive, Clipboard, Download, Eye, EyeOff, ExternalLink, Folder, Paperclip, Pencil, RefreshCw, RotateCcw, ShieldCheck, ShieldAlert, Trash2, X } from 'lucide-preact';
 import { useDialogLifecycle } from '@/components/ConfirmDialog';
 import { looksLikeCipherString } from '@/lib/app-support';
+import { resolveCipherUri } from '@/lib/website-utils';
 import type { TotpCodeResult } from '@/lib/crypto';
 import { checkPasswordLeaked, type PasswordBreachResult } from '@/lib/password-security';
 import type { Cipher } from '@/lib/types';
@@ -160,6 +161,9 @@ export default function VaultDetailView(props: VaultDetailViewProps) {
       ? t('txt_downloading')
       : t('txt_downloading_percent', { percent: props.attachmentDownloadPercent });
   };
+  const loginUris = (props.selectedCipher.login?.uris || [])
+    .map((uri) => resolveCipherUri(uri))
+    .filter((value) => value.trim());
 
   return (
     <>
@@ -281,12 +285,10 @@ export default function VaultDetailView(props: VaultDetailViewProps) {
             </div>
           )}
 
-          {(props.selectedCipher.login?.uris || []).length > 0 && (
+          {loginUris.length > 0 && (
             <div className="card">
               <h4>{t('txt_autofill_options')}</h4>
-              {(props.selectedCipher.login?.uris || []).map((uri, index) => {
-                const value = uri.decUri || uri.uri || '';
-                if (!value.trim()) return null;
+              {loginUris.map((value, index) => {
                 const unreadable = looksLikeCipherString(value);
                 const label = unreadable ? t('txt_decrypt_failed_2') : value;
                 return (
