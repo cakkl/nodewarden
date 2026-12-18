@@ -112,6 +112,24 @@ export async function getBlobObject(env: Env, key: string): Promise<BlobObject |
   return null;
 }
 
+/**
+ * 探测对象是否存在。用 `list` 而非 `get`/`head`：缺 key 时 `get`/`head` 会返回
+ * NoSuchKey 并被 workerd OTel 记成 ERROR 日志。
+ */
+export async function blobObjectExists(env: Env, key: string): Promise<boolean> {
+  if (hasR2Storage(env)) {
+    const listed = await env.ATTACHMENTS.list({ prefix: key, limit: 1 });
+    return (listed.objects || []).some((object) => object.key === key);
+  }
+
+  if (hasKvStorage(env)) {
+    const listed = await env.ATTACHMENTS_KV.list({ prefix: key, limit: 1 });
+    return (listed.keys || []).some((entry) => entry.name === key);
+  }
+
+  return false;
+}
+
 export async function deleteBlobObject(env: Env, key: string): Promise<void> {
   if (hasR2Storage(env)) {
     await env.ATTACHMENTS.delete(key);

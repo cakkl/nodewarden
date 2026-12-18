@@ -379,6 +379,28 @@ test('无管理员时 bootstrap 会把最早注册的用户提权，并写入审
   handle.close();
 });
 
+test('全新库：ensureStorageSchema 走批量建表，往返次数 ≤ 5 且列齐全、不执行 ALTER', async () => {
+  const handle = createD1SqliteDatabase();
+  const recorder = recordQueries(handle.db);
+  try {
+    await ensureStorageSchema(recorder.db);
+
+    assert.ok(recorder.roundTrips <= 5, `全新库初始化往返次数应 ≤ 5，实际 ${recorder.roundTrips}`);
+    assert.ok(
+      !recorder.queries.some((sql) => /^ALTER TABLE/i.test(sql)),
+      '全新库应跳过 ALTER（建表定义已含全部列，逐条 ALTER 只会报 duplicate column）'
+    );
+    assert.ok(tableExists(handle.connection, 'users'));
+    for (const { table, column } of ADDED_COLUMNS) {
+      assert.ok(columnsOf(handle.connection, table).includes(column), `${table}.${column} 未被创建`);
+    }
+    const auditCount = handle.connection.prepare('SELECT COUNT(*) AS n FROM audit_logs').get() as { n: number };
+    assert.equal(auditCount.n, 0, '全新库没有用户，不应触发管理员兜底提权');
+  } finally {
+    handle.close();
+  }
+});
+
 test('initializeDatabase：必需表被删仍会重建（换检查方式后语义不能丢）', async () => {
   const handle = freshDatabase();
   seedRows(handle.connection);

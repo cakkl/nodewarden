@@ -15,6 +15,7 @@ import { applyCipherEmbeddedAttachmentMetadata, cipherToResponse } from './ciphe
 import { LIMITS } from '../config/limits';
 import { readActingDeviceIdentifier } from '../utils/device';
 import {
+  blobObjectExists,
   deleteBlobObject,
   getAttachmentObjectKey,
   getBlobObject,
@@ -123,7 +124,7 @@ async function processAttachmentUpload(
   }
 
   const path = getAttachmentObjectKey(cipherId, attachment.id);
-  if (await getBlobObject(env, path)) {
+  if (await blobObjectExists(env, path)) {
     return errorResponse('Attachment file has already been uploaded', 409);
   }
 

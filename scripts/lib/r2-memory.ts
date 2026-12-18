@@ -1,7 +1,7 @@
-// R2 内存桩：只实现 blob-store.ts 实际用到的 put / get / delete
+// R2 内存桩：只实现 blob-store.ts 实际用到的 put / get / delete / list
 //
 // 用途：在没有 Cloudflare 运行时的情况下验证附件 blob 的读写往返。
-// 局限：只覆盖 workspace 里用到的最小面（不含 list/multipart/条件请求等）。
+// 局限：只覆盖 workspace 里用到的最小面（不含 head/multipart/条件请求等）。
 import type { R2Bucket } from '@cloudflare/workers-types';
 
 interface StoredObject {
@@ -62,6 +62,22 @@ export function createR2MemoryBucket(): R2MemoryBucket {
     },
     async delete(key: string): Promise<void> {
       store.delete(key);
+    },
+    async list(options?: { prefix?: string; limit?: number }) {
+      const prefix = options?.prefix || '';
+      const limit = options?.limit ?? 1000;
+      const objects = [...store.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .slice(0, limit)
+        .map(([key, hit]) => ({
+          key,
+          size: hit.bytes.byteLength,
+          etag: key,
+          httpMetadata: { contentType: hit.contentType },
+          customMetadata: hit.customMetadata ?? undefined,
+        }));
+      return { objects, truncated: false, delimitedPrefixes: [] };
     },
   };
 

@@ -810,6 +810,7 @@ const zhCN: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET 正在使用默认示例值，请修改后再继续",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET 未设置",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET 至少需要 32 个字符",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET 未设置或强度不足",
   "txt_server_error_master_password_hash_required": "需要验证主密码。",
   "txt_server_error_master_password_or_verification_required": "需要主密码或用户验证令牌。",
   "txt_server_error_parameter_error": "请求参数错误",

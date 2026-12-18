@@ -358,6 +358,7 @@ export function translateServerError(message: string | null | undefined, fallbac
     'JWT_SECRET is not set': 'txt_server_error_jwt_secret_missing',
     'JWT_SECRET is using the default/sample value. Please change it.': 'txt_server_error_jwt_secret_default',
     'JWT_SECRET must be at least 32 characters': 'txt_server_error_jwt_secret_too_short',
+    'Server configuration error: JWT_SECRET is not set or too weak': 'txt_server_error_jwt_secret_unsafe',
     'Parameter error': 'txt_server_error_parameter_error',
     'Please select a backup file': 'txt_backup_error_select_backup_file',
     'Please select a backup ZIP file': 'txt_backup_error_select_backup_zip_file',

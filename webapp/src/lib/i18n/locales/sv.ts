@@ -810,6 +810,7 @@ const sv: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET använder standard/exempelvärdet. Vänligen ändra det.",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET är inte inställt",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET måste vara minst 32 tecken",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET är inte inställt eller är för svagt",
   "txt_server_error_master_password_hash_required": "Verifiering av huvudlösenord krävs.",
   "txt_server_error_master_password_or_verification_required": "Huvudlösenord eller användarverifieringstoken krävs.",
   "txt_server_error_parameter_error": "Parameterfel",

@@ -22,6 +22,7 @@ import {
   handleUploadAttachment,
 } from '../src/handlers/attachments';
 import { handleCreateCipher, handleUpdateCipher } from '../src/handlers/ciphers';
+import { blobObjectExists } from '../src/services/blob-store';
 import type { Env } from '../src/types';
 import { createR2MemoryBucket } from './lib/r2-memory';
 import { createSchemaDatabase, enc, insertUser, TEST_JWT_SECRET } from './lib/test-harness';
@@ -508,4 +509,49 @@ test('删除：所有者删除后，R2 对象与元数据都必须消失，并�
   assert.equal(audit.count, 1, '删除附件应留下审计事件');
 
   h.handle.close();
+});
+
+test('blobObjectExists：用 list 探测存在性，不调用 get/head（避免缺 key 记 r2_get ERROR）', async () => {
+  const calls: string[] = [];
+  let listedObjects: Array<{ key: string }> = [];
+  const env = {
+    ATTACHMENTS: {
+      async list(options: { prefix: string; limit?: number }) {
+        calls.push(`list:${options.prefix}:${options.limit}`);
+        return { objects: listedObjects, truncated: false, delimitedPrefixes: [] };
+      },
+      async get() { calls.push('get'); return null; },
+      async head() { calls.push('head'); return null; },
+    },
+  } as unknown as Env;
+
+  assert.equal(await blobObjectExists(env, 'cipher-1/att-1'), false);
+  listedObjects = [{ key: 'cipher-1/att-1' }];
+  assert.equal(await blobObjectExists(env, 'cipher-1/att-1'), true);
+  listedObjects = [{ key: 'cipher-1/att-10' }];
+  assert.equal(await blobObjectExists(env, 'cipher-1/att-1'), false, '只认同名条目，不把前缀误命中当存在');
+  assert.deepEqual(calls, [
+    'list:cipher-1/att-1:1',
+    'list:cipher-1/att-1:1',
+    'list:cipher-1/att-1:1',
+  ]);
+});
+
+test('blobObjectExists：KV 分支同样用 list 探测', async () => {
+  const calls: string[] = [];
+  let listedKeys: Array<{ name: string }> = [];
+  const env = {
+    ATTACHMENTS_KV: {
+      async list(options: { prefix: string; limit?: number }) {
+        calls.push(`list:${options.prefix}:${options.limit}`);
+        return { keys: listedKeys, list_complete: true };
+      },
+      async get() { calls.push('get'); return null; },
+    },
+  } as unknown as Env;
+
+  assert.equal(await blobObjectExists(env, 'sends/send-1/file-1'), false);
+  listedKeys = [{ name: 'sends/send-1/file-1' }];
+  assert.equal(await blobObjectExists(env, 'sends/send-1/file-1'), true);
+  assert.deepEqual(calls, ['list:sends/send-1/file-1:1', 'list:sends/send-1/file-1:1']);
 });

@@ -1,5 +1,5 @@
 import type { Env, User } from '../types';
-import { KV_MAX_OBJECT_BYTES, deleteBlobObject, getAttachmentObjectKey, getBlobObject, getBlobStorageKind, putBlobObject } from './blob-store';
+import { KV_MAX_OBJECT_BYTES, blobObjectExists, deleteBlobObject, getAttachmentObjectKey, getBlobObject, getBlobStorageKind, putBlobObject } from './blob-store';
 import { BACKUP_SETTINGS_CONFIG_KEY, normalizeImportedBackupSettingsValue } from './backup-config';
 import { reportProgress } from './backup-progress';
 import { YUBICO_BOOTSTRAP_CLAIM_CONFIG_KEY } from './yubico-config';
@@ -773,6 +773,7 @@ async function stashLiveBlobIfOverwriting(
   stash: BlobRollbackStash
 ): Promise<void> {
   if (!keepKeys.has(objectKey) || stash.originals.has(objectKey) || stash.skippedKeys.includes(objectKey)) return;
+  if (!(await blobObjectExists(env, objectKey))) return;
   const existing = await getBlobObject(env, objectKey);
   if (!existing?.body) return;
   const size = Number(existing.size) || 0;

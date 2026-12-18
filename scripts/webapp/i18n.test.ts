@@ -276,3 +276,10 @@ test('日志中心用到的每个值，在全部语言包都有标签（扫不�
 
   assert.deepEqual(missing, []);
 });
+
+test('translateServerError：JWT_SECRET 配置错误的 500 文案落到本地化文案', () => {
+  assert.equal(
+    translateServerError('Server configuration error: JWT_SECRET is not set or too weak', 'fallback'),
+    t('txt_server_error_jwt_secret_unsafe')
+  );
+});

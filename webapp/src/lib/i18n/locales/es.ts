@@ -810,6 +810,7 @@ const es: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET usa el valor predeterminado/de ejemplo. Cámbialo.",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET no está configurado",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET debe tener al menos 32 caracteres",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET no está configurado o es demasiado débil",
   "txt_server_error_master_password_hash_required": "Se requiere verificación de la contraseña maestra.",
   "txt_server_error_master_password_or_verification_required": "Se requiere contraseña maestra o token de verificación de usuario.",
   "txt_server_error_parameter_error": "Error de parámetros",

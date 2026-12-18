@@ -810,6 +810,7 @@ const fi: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET käyttää oletus-/esimerkkivaluetta. Vaihda se.",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET ei ole asetettu",
   "txt_server_error_jwt_secret_too_short": "JWT_SECRET täytyy olla vähintään 32 merkkiä",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET ei ole asetettu tai se on liian heikko",
   "txt_server_error_master_password_hash_required": "Pääsalasanan vahvistus vaaditaan.",
   "txt_server_error_master_password_or_verification_required": "Pääsalasana tai käyttäjän vahvistustoken vaaditaan.",
   "txt_server_error_parameter_error": "Parametrivirhe",

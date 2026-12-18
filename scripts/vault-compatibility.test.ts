@@ -189,7 +189,9 @@ test('sync canonicalizes stored login aliases and reports passkey-only two-step 
 test('direct attachment upload preserves the revision from metadata creation for a subsequent cipher save', async (ctx) => {
   const f = await fixture(ctx);
   f.env.JWT_SECRET = 'synthetic-attachment-test-secret-for-signing';
-  f.env.ATTACHMENTS.get = async () => null;
+  let blobGets = 0;
+  f.env.ATTACHMENTS.get = async () => { blobGets += 1; return null; };
+  f.env.ATTACHMENTS.list = async () => ({ objects: [], truncated: false, delimitedPrefixes: [] });
   let uploaded = '';
   f.env.ATTACHMENTS.put = async (_path: string, body: ReadableStream) => { uploaded = await new Response(body).text(); };
   const path = `/api/ciphers/${id}`;
@@ -203,6 +205,7 @@ test('direct attachment upload preserves the revision from metadata creation for
   }), f.env, id, metadata.attachmentId);
   assert.equal(upload.status, 201);
   assert.equal(uploaded, 'payload');
+  assert.equal(blobGets, 0, '上传前的存在性探测不得用 get（缺 key 会记 r2_get ERROR）');
   assert.equal((await f.storage.getCipherForUser(id, owner))?.updatedAt, lastKnownRevisionDate);
   assert.equal((await f.route(path, 'PUT', { name: await encrypt('Changed'), lastKnownRevisionDate })).status, 200);
   assert.equal((await f.route(path, 'PUT', { name: await encrypt('Stale'), lastKnownRevisionDate })).status, 400);

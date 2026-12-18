@@ -726,6 +726,7 @@ const ar: Record<string, string> = {
   "txt_server_error_jwt_secret_default": "JWT_SECRET يستخدم القيمة الافتراضية/التجريبية. يرجى تغييرها.",
   "txt_server_error_jwt_secret_missing": "JWT_SECRET غير مضبوط",
   "txt_server_error_jwt_secret_too_short": "يجب أن يكون JWT_SECRET 32 حرفًا على الأقل",
+  "txt_server_error_jwt_secret_unsafe": "JWT_SECRET غير مضبوط أو ضعيف جدًا",
   "txt_server_error_master_password_hash_required": "التحقق من كلمة المرور الرئيسية مطلوب.",
   "txt_server_error_master_password_or_verification_required": "كلمة المرور الرئيسية أو رمز التحقق للمستخدم مطلوب.",
   "txt_server_error_parameter_error": "خطأ في المعاملات",

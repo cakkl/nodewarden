@@ -474,9 +474,29 @@ async function migrateSecretsOrgKeysToImplicitOrg(db: D1Database): Promise<void>
   ]);
 }
 
+function isAlterTableStatement(statement: string): boolean {
+  return /^ALTER TABLE\b/i.test(statement.trim());
+}
+
 export async function ensureStorageSchema(db: D1Database): Promise<void> {
   await db.prepare('PRAGMA foreign_keys = ON').run();
-  await db.prepare('CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+
+  // `users` 由第一条建表语句创建：它不存在 ⇒ 全新库。
+  const existingUsersColumns = await db.prepare('PRAGMA table_info(users)').all<{ name: string }>();
+  const isFreshDatabase = (existingUsersColumns.results?.length ?? 0) === 0;
+  const createConfigStatement = 'CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL)';
+
+  if (isFreshDatabase) {
+    // 建表语句已含全部列，逐条 ALTER 只会报 duplicate column；一次 batch 建完（单次往返）。
+    const freshStatements = SCHEMA_STATEMENTS.filter((statement) => !isAlterTableStatement(statement));
+    await db.batch([
+      db.prepare(createConfigStatement),
+      ...freshStatements.map((statement) => db.prepare(statement)),
+    ]);
+    return; // 新库无用户，无需老库迁移与管理员兜底
+  }
+
+  await db.prepare(createConfigStatement).run();
   for (const stmt of SCHEMA_STATEMENTS) {
     await executeSchemaStatement(db, stmt);
   }
