@@ -49,6 +49,7 @@ import { StorageService } from '../services/storage';
 import { AuthService } from '../services/auth';
 import { auditRequestMetadata, safeWriteAuditEvent, writeAuditEvent } from '../services/audit-events';
 import { getBlobObject } from '../services/blob-store';
+import { withTransientD1Retry } from '../utils/d1-transient';
 import { notifyUserBackupProgress, notifyUserBackupRestoreProgress } from '../durable/notifications-hub';
 import { getMultipartRequestMaxBytes } from '../utils/direct-upload';
 import { verifyPasskeyUserVerificationToken } from '../utils/user-verification-token';
@@ -347,7 +348,9 @@ export async function executeConfiguredBackup(
   const touchLease = async () => {
     await keepAlive?.();
   };
-  const currentSettings = await loadBackupSettings(storage, env, 'UTC');
+  const currentSettings = await withTransientD1Retry('backup run settings load', () =>
+    loadBackupSettings(storage, env, 'UTC')
+  );
   const destination = requireBackupDestination(currentSettings, destinationId);
 
   const now = new Date();
