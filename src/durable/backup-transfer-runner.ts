@@ -23,6 +23,7 @@ import {
   importAndAuditRemoteBackupFile,
 } from '../handlers/backup';
 import { isSafeBackupAttachmentBlobName, verifyBackupArchiveFileNameChecksum } from '../services/backup-archive';
+import { withTransientD1Retry } from '../utils/d1-transient';
 import { zipSync } from 'fflate';
 
 const BACKUP_JOB_STATE_KEY = 'backup.job.state.v1';
@@ -326,7 +327,11 @@ export class BackupTransferRunner {
     // ⚠️ 先只读预检、**再**抢租约：空转 tick（每天 287 个）不该写租约 —— 任一次被打断
     // 都会留下残留租约，让后续 tick 误报「已有任务占用租约」，还可能挡住该跑的那一次。
     const previewNow = new Date();
-    const previewSettings = await loadBackupSettings(storage, this.env, 'UTC');
+    // 预检的 D1 瞬态抖动不应让整轮 cron 报错。
+    const previewSettings = await withTransientD1Retry(
+      'scheduled backup settings preflight',
+      () => loadBackupSettings(storage, this.env, 'UTC')
+    );
     if (!this.dueDestinations(previewSettings.destinations, previewNow, previewNow).length) {
       return scheduledBackupCompleted(0, []);
     }
@@ -348,7 +353,9 @@ export class BackupTransferRunner {
         await this.touchJob(token);
         let settings: BackupSettings;
         try {
-          settings = await loadBackupSettings(storage, this.env, 'UTC');
+          settings = await withTransientD1Retry('scheduled backup settings reload', () =>
+            loadBackupSettings(storage, this.env, 'UTC')
+          );
         } catch (error) {
           // 已经跑过：成功/失败都已写进 runtime 与审计，读配置失败不该改写结论
           // （否则日志中心会先「计划远程备份成功」、紧接一条「计划备份失败」）。

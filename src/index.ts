@@ -16,6 +16,7 @@ import {
 } from './web-vault-visibility';
 import { withStaticCacheHeaders } from './static-asset-cache';
 import { injectBootStateIntoHtmlResponse, isHtmlNavigationPath } from './web-boot-inject';
+import { isTransientD1Error } from './utils/d1-transient';
 
 type DbInitState = 'idle' | 'initializing' | 'ready';
 
@@ -34,13 +35,6 @@ const DB_INIT_POLL_MS = 50;
 const DB_INIT_WAIT_MS = 10_000;
 /** 停在 `initializing` 超过此时长 ⇒ 认为持有者已死（其续期被运行时丢弃），由本请求接管。 */
 const DB_INIT_STALE_MS = 30_000;
-/** 值得重试的失败：D1 连接被重置、DO 实例被换掉（只能看文本，没有稳定的 code）。 */
-const TRANSIENT_DB_INIT_ERROR = /network connection lost|connection closed|no longer active|internal error/i;
-
-function isTransientDbInitError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? '');
-  return TRANSIENT_DB_INIT_ERROR.test(message);
-}
 
 async function initializeDatabaseWithRetry(env: Env): Promise<void> {
   let lastError: unknown = null;
@@ -50,7 +44,7 @@ async function initializeDatabaseWithRetry(env: Env): Promise<void> {
       return;
     } catch (error) {
       lastError = error;
-      if (attempt >= DB_INIT_ATTEMPTS || !isTransientDbInitError(error)) break;
+      if (attempt >= DB_INIT_ATTEMPTS || !isTransientD1Error(error)) break;
       // ⚠️ 首参必须是字面量：模板字面量 + 额外参数会被 Semgrep
       // `unsafe-formatstring` 判为「注入格式说明符可伪造日志」。
       console.warn('Database initialization attempt failed (transient); retrying:', attempt, error);

@@ -11,6 +11,7 @@ import test from 'node:test';
 
 import { backupSchedulerWindowMinutes } from '../src/services/backup-config';
 import type { BackupDestinationRecord } from '../src/services/backup-config';
+import { isTransientD1Error, withTransientD1Retry } from '../src/utils/d1-transient';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -141,20 +142,41 @@ test('失败后要退避，且退避窗口明显小于到期窗口（能补跑�
 });
 
 const indexSource = stripComments(readSource('src/index.ts'));
+const d1TransientSource = stripComments(readSource('src/utils/d1-transient.ts'));
 const backupHandlers = stripComments(readSource('src/handlers/backup.ts'));
 
 test('DB init 对瞬态错误重试，别让一次断连废掉整轮 cron', () => {
   assert.match(indexSource, /const DB_INIT_ATTEMPTS = 3;/, '缺少重试次数常量');
   assert.match(
-    indexSource,
+    d1TransientSource,
     /network connection lost\|connection closed\|no longer active/i,
     '瞬态错误判定必须覆盖 D1 断连与 DO 重置这两类（线上都实测过）'
   );
+  assert.match(indexSource, /isTransientD1Error\(error\)/, 'DB init 重试必须复用共享的瞬态判定');
   assert.match(
     indexSource,
     /await initializeDatabaseWithRetry\(env\);/,
     'ensureDatabaseInitialized 必须走带重试的初始化'
   );
+});
+
+test('计划备份路径的配置读取走瞬态 D1 重试：一次 internal error 不得让整轮 cron 报错', () => {
+  const preflightAt = scheduledBody.indexOf('withTransientD1Retry(');
+  const acquireAt = scheduledBody.indexOf("acquireJob('scheduled')");
+  assert.notEqual(preflightAt, -1, 'runScheduledBackups 的预检没有包 withTransientD1Retry');
+  assert.ok(preflightAt < acquireAt, '预检重试必须在抢租约之前');
+  assert.match(
+    scheduledBody.slice(preflightAt, acquireAt),
+    /loadBackupSettings\(/,
+    '预检必须仍读取备份配置'
+  );
+  assert.match(
+    scheduledBody.slice(preflightAt, scheduledBody.indexOf('let completed = 0;')),
+    /scheduled backup settings preflight/,
+    '预检重试调用缺少标识'
+  );
+  // 循环内的 reload 同样要重试：预检过了、开跑前抖动也不该让整轮失败
+  assert.match(scheduledBody, /withTransientD1Retry\('scheduled backup settings reload'/);
 });
 
 test('「整轮跳过 / 失败」必须写审计事件（只有 console 等于隐身）', () => {
@@ -179,11 +201,12 @@ test('「整轮跳过 / 失败」必须写审计事件（只有 console 等于�
 });
 
 test('备份成功后的收尾读取失败，不得把整轮改写为失败', () => {
-  const loopRead = scheduledBody.indexOf('settings = await loadBackupSettings(');
+  const loopRead = scheduledBody.indexOf('settings = await withTransientD1Retry(');
   assert.notEqual(loopRead, -1, '循环里找不到 loadBackupSettings 调用（结构变了？）');
   const before = scheduledBody.slice(Math.max(0, loopRead - 240), loopRead);
   assert.match(before, /try \{/, '循环里的配置读取必须包在 try 里');
   const after = scheduledBody.slice(loopRead, loopRead + 420);
+  assert.match(after, /loadBackupSettings\(/, '循环里必须读取备份配置');
   assert.match(
     after,
     /if \(completed > 0 \|\| failures\.length > 0\) \{[\s\S]*?warning = [\s\S]*?break;/,
@@ -262,4 +285,58 @@ test('必需表校验要分批并发，别让 15 个查询同时打 D1', () => {
     '不得退回「一次并发 15 个」的写法'
   );
   assert.match(body, /if \(!results\.every\([\s\S]*?\)\) return false;/, '发现缺表应提前返回 false');
+});
+
+test('isTransientD1Error：线上真实 D1 报错文本判为瞬态，其他错误不重试', () => {
+  const transient = [
+    'D1_ERROR: internal error; reference = e_test_ref',
+    'network connection lost',
+    'D1 DB connection closed unexpectedly',
+    'This Durable Object instance is no longer active',
+  ];
+  for (const message of transient) {
+    assert.equal(isTransientD1Error(new Error(message)), true, `${message} 应判为瞬态`);
+    assert.equal(isTransientD1Error(message), true, '字符串形态同样要识别（DO 边界传的是 message）');
+  }
+  const permanent = [
+    'D1_ERROR: no such table: backup',
+    "D1_ERROR: Your account has exceeded D1's free tier daily row read limit",
+    'Backup settings need administrator reactivation after restore',
+  ];
+  for (const message of permanent) {
+    assert.equal(isTransientD1Error(new Error(message)), false, `${message} 不应重试`);
+  }
+  assert.equal(isTransientD1Error(null), false);
+  assert.equal(isTransientD1Error(undefined), false);
+});
+
+test('withTransientD1Retry：瞬态错误重试直到成功；非瞬态错误只跑一次', async () => {
+  let transientCalls = 0;
+  const value = await withTransientD1Retry('test transient', async () => {
+    transientCalls += 1;
+    if (transientCalls < 3) throw new Error('D1_ERROR: internal error; reference = e_test');
+    return 'ok';
+  }, { attempts: 3, delayMs: 0 });
+  assert.equal(value, 'ok');
+  assert.equal(transientCalls, 3, '前两次瞬态失败后第三次成功');
+
+  let exhaustedCalls = 0;
+  await assert.rejects(
+    withTransientD1Retry('test exhausted', async () => {
+      exhaustedCalls += 1;
+      throw new Error('D1_ERROR: internal error; reference = e_test');
+    }, { attempts: 3, delayMs: 0 }),
+    /internal error/
+  );
+  assert.equal(exhaustedCalls, 3, '重试次数耗尽后抛出最后一次错误');
+
+  let permanentCalls = 0;
+  await assert.rejects(
+    withTransientD1Retry('test permanent', async () => {
+      permanentCalls += 1;
+      throw new Error('Backup settings need administrator reactivation after restore');
+    }, { attempts: 3, delayMs: 0 }),
+    /administrator reactivation/
+  );
+  assert.equal(permanentCalls, 1, '非瞬态错误不得重试');
 });
