@@ -1099,8 +1099,8 @@
   top: calc(100% + 8px);
   width: min(390px, calc(100vw - 32px));
   border-color: var(--line);
-  background: #ffffff;
-  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
 }
 
 .log-settings-popover-head {
@@ -1109,26 +1109,26 @@
 
 .log-settings-popover-head h3 {
   @apply m-0 text-base font-extrabold;
-  color: #0f172a;
+  color: var(--text);
 }
 
 .log-settings-mode {
   @apply grid rounded-lg p-1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  background: #f1f5f9;
+  background: var(--panel-muted);
 }
 
 .log-mode-option {
   @apply h-9 cursor-pointer rounded-md border-0 px-2 text-sm font-extrabold;
   background: transparent;
-  color: #475569;
+  color: var(--muted-mid);
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .log-mode-option.active {
-  background: #ffffff;
-  color: #1d4ed8;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  background: var(--panel);
+  color: var(--primary-hover);
+  box-shadow: var(--shadow-sm);
 }
 
 .log-mode-option:disabled {
@@ -1180,7 +1180,7 @@
 
 .log-settings-danger p {
   @apply m-0 text-sm font-semibold leading-5;
-  color: #7f1d1d;
+  color: var(--danger-text);
 }
 
 .ghost-danger {
