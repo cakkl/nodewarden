@@ -171,8 +171,8 @@ test('首屏先用本地快照铺底：零等待可见，写入口不因对账�
   assert.ok(seedAt < networkAt, '铺底要排在网络请求之前 —— 这是「零等待可见」的全部意义');
   assert.match(
     hookSource,
-    /if \(!snapshotSeededRef\.current && \(await applyOfflineSnapshot\(current, \{ provisional: true \}\)\)\)/,
-    '只铺一次：之后的刷新（写后校准 / 手动同步 / 推送）手里已有更新的数据，不能被旧快照盖回'
+    /if \(!snapshotSeededRef\.current\) \{\s*snapshotSeededRef\.current = true;\s*await applyOfflineSnapshot\(current, \{ provisional: true \}\);\s*\}/,
+    '只铺一次且尝试即置位：否则首屏无快照的会话会在写后校准刷新里被旧快照盖回'
   );
   assert.match(
     hookSource,
@@ -232,6 +232,33 @@ test('回收站预热：列表先渲染，内容再后台补进快照', () => {
   // 离线分支在上面就 return 了 ⇒ 断网时不会去打注定失败的预热请求
   const offlineBranchAt = loadTrash.indexOf('browserReportsOffline()');
   assert.ok(offlineBranchAt > 0 && offlineBranchAt < prefetchAt, '离线分支要早于预热（离线时不该发这个请求）');
+});
+
+test('回收站列表也走本地快照铺底，且自带加载态（不先闪空态）', () => {
+  // 快照铺底也会铺回收站列表
+  const snapshotBody = hookSource.slice(
+    hookSource.indexOf('const applyOfflineSnapshot = useCallback('),
+    hookSource.indexOf('const refresh = useCallback(')
+  );
+  assert.match(
+    snapshotBody,
+    /const cachedTrash = await loadOfflineTrash\(nextContext, cacheKey\);\s*if \(cachedTrash\) \{\s*setLiveTrash\(cachedTrash\);/,
+    'applyOfflineSnapshot 要把回收站列表也从缓存铺上：打开回收站不必等网络'
+  );
+  // onLoadTrash：在线也先铺缓存；加载态由 trashLoading / trashLoaded 驱动
+  const loadTrashAt = hookSource.indexOf('onLoadTrash: useCallback');
+  const loadTrash = hookSource.slice(loadTrashAt, hookSource.indexOf('onSelectTrash:', loadTrashAt));
+  assert.match(loadTrash, /trashLoadedRef\.current/, '已有内容时不再用旧快照盖回');
+  assert.match(loadTrash, /setTrashLoaded\(true\)/, '加载结束后要标记「已加载过」，否则永远停在加载态');
+  assert.match(hookSource, /trashLoaded: demoMode \? true : trashLoaded,/, '要对外暴露 trashLoaded');
+
+  const page = readSource('webapp/src/components/SecretsPage.tsx');
+  assert.match(page, /manager\.trashLoading \|\| !manager\.trashLoaded/, '回收站首帧未加载时要显示加载态而不是空态');
+  assert.match(
+    page,
+    /awaitingTrash \|\| \(manager\.loading && !listItems\.length\) \? \(\s*<div className="empty">\{t\('txt_loading'\)\}<\/div>/,
+    '列表加载占位要包含回收站的 awaitingTrash'
+  );
 });
 
 test('离线要在断网当下就生效，别等到下次联网动作', () => {
