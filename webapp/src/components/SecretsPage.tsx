@@ -193,6 +193,8 @@ export default function SecretsPage(props: SecretsPageProps) {
     view === 'trash' && manager.trashDetail?.id === trashSelectedId ? manager.trashDetail : null;
   const isMobileDetail = mobileLayout && mobilePanel === 'detail';
   const listItems = view === 'trash' ? manager.trash : visibleSecrets;
+  /** 回收站列表尚未就绪：显示加载中而不是空态。 */
+  const awaitingTrash = view === 'trash' && !listItems.length && (manager.trashLoading || !manager.trashLoaded);
   const checkedCount = checkedIds.size;
 
   /**
@@ -821,7 +823,7 @@ export default function SecretsPage(props: SecretsPageProps) {
         <div className="list-panel">
           {/* 加载 / 错误占位只在列表为空时出现：有数据时刷新（同步 / 实时推送）
               要保持列表不动，否则会先闪一下「加载中」 */}
-          {manager.loading && !listItems.length ? (
+          {awaitingTrash || (manager.loading && !listItems.length) ? (
             <div className="empty">{t('txt_loading')}</div>
           ) : manager.error && !listItems.length ? (
             <div className="empty">{manager.error}</div>
@@ -1133,7 +1135,7 @@ export default function SecretsPage(props: SecretsPageProps) {
           </div>
         ) : (
           <div className="card">
-            <div className="empty">{t('txt_secrets_empty')}</div>
+            <div className="empty">{awaitingTrash ? t('txt_loading') : t('txt_secrets_empty')}</div>
           </div>
         )}
       </section>

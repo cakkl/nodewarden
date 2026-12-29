@@ -84,6 +84,8 @@ export interface SecretsManagerProps {
   /** 选中条目后才拉的完整内容（含值 / 备注）。 */
   trashDetail: TrashedSecretDetail | null;
   trashLoading: boolean;
+  /** 回收站是否已拿到过列表（含本地缓存）：首帧据此显示加载中还是空态。 */
+  trashLoaded: boolean;
   onSelectTrash: (id: string) => void;
   onSelectSecret: (id: string) => void;
   onClearSelection: () => void;
@@ -144,6 +146,9 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
   const [liveDetail, setLiveDetail] = useState<SecretDetail | null>(null);
   const [selectedSecretLoading, setSelectedSecretLoading] = useState(false);
   const [trashLoading, setTrashLoading] = useState(false);
+  const [trashLoaded, setTrashLoaded] = useState(false);
+  /** 回收站是否已经拿到过列表（回调里读最新值，避免变动依赖）。 */
+  const trashLoadedRef = useRef(false);
 
   // `session` / `authedFetch` 每次 render 都是新对象，直接进依赖会让取数反复触发
   // ⇒ 只看真正影响结果的字段，其余用 ref 取最新值。
@@ -163,6 +168,8 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
   offlineCacheKeyRef.current = offlineCacheKey;
   /** 「已保存的标签」得在异步动作里读到最新值（比较后才决定要不要发请求）。 */
   const tagsRef = useRef<Record<string, string>>({});
+  /** 本会话是否做过本地写入：做过后失败刷新不得再用旧快照盖回。 */
+  const localMutationRef = useRef(false);
   /** 刷新序号：并发的 `refresh()` 只允许最新一次的响应落地（旧响应会把写后的就地补丁抹掉）。 */
   const refreshGate = useRef(createRefreshGate()).current;
   const invalidatePendingRefreshes = useCallback(() => {
@@ -212,6 +219,7 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
   /** 标签就地更新（写成功后的补丁；候选清单只加不减 —— 用过的标签留着）。 */
   const applyTagLocally = useCallback((id: string, tag: string) => {
     invalidatePendingRefreshes();
+    localMutationRef.current = true;
     const next = tag.trim();
     const map = { ...tagsRef.current };
     if (next) map[id] = next;
@@ -229,6 +237,7 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
    */
   const applySecretWrite = useCallback((detail: SecretDetail) => {
     invalidatePendingRefreshes();
+    localMutationRef.current = true;
     setLiveSecrets((current) => {
       const summary: SecretSummary = {
         id: detail.id,
@@ -251,6 +260,7 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
   /** 软删成功后就地从列表里拿掉，并把 revision 表 / 标签映射 / 内存索引里的对应项一并清掉。 */
   const removeSecretsLocally = useCallback((ids: readonly string[]) => {
     invalidatePendingRefreshes();
+    localMutationRef.current = true;
     const gone = new Set(ids);
     setLiveSecrets((current) => current.filter((item) => !gone.has(item.id)));
     const revisions = { ...revisionsRef.current };
@@ -396,6 +406,13 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
         const tags = await loadOfflineSecretTags(nextContext, cacheKey);
         setTagsBySecretId(tags.tagsBySecretId);
         setAllTags(tags.allTags);
+        // 回收站列表也从缓存铺上（避免先看到空态）
+        const cachedTrash = await loadOfflineTrash(nextContext, cacheKey);
+        if (cachedTrash) {
+          setLiveTrash(cachedTrash);
+          trashLoadedRef.current = true;
+          setTrashLoaded(true);
+        }
         const selected = selectedIdRef.current;
         if (selected) await loadDetail(nextContext, selected, false);
         return true;
@@ -425,15 +442,17 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
     setLoading(true);
     setError('');
     try {
-      // 首屏先把本地快照画上（一次 IndexedDB 读 + 解密，不等网络），网络在后台对账。
-      // ⚠️ 只铺一次；放在 try 内 ⇒ 抛错时 `finally` 才收得回加载态与在途计数。
-      if (!snapshotSeededRef.current && (await applyOfflineSnapshot(current, { provisional: true }))) {
+      // 首屏先用本地快照画上（一次 IndexedDB 读 + 解密，不等网络），网络在后台对账。
+      // ⚠️ 只铺一次且**尝试即置位**：若等成功才置位，首屏无快照的会话（全新浏览器）
+      // 会在写后校准刷新里被旧快照盖回刚写的列表 / 标签。放在 try 内 ⇒ 异常也能在 finally 收尾。
+      if (!snapshotSeededRef.current) {
         snapshotSeededRef.current = true;
+        await applyOfflineSnapshot(current, { provisional: true });
       }
       // 后端不可达（含浏览器自报离线）⇒ 不白等两个必然失败的请求
       if (backendUnreachable()) {
         if (superseded()) return null;
-        if (await applyOfflineSnapshot(current)) return null;
+        if (!localMutationRef.current && (await applyOfflineSnapshot(current))) return null;
         const offlineMessage = t('txt_offline_unavailable');
         if (!superseded()) setError(offlineMessage);
         return offlineMessage;
@@ -483,7 +502,8 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
       // 请求发出后才断网 ⇒ 回落缓存；真的没有快照才把错误透给用户
       // （连不上时 `authedFetch` 已经换成本地化的离线文案，不用在这儿再判一次）
       if (superseded()) return null;
-      if (await applyOfflineSnapshot(current)) return null;
+      // 已有更新的本地补丁 ⇒ 不用旧快照盖回
+      if (!localMutationRef.current && (await applyOfflineSnapshot(current))) return null;
       const message = messageOf(err);
       if (!superseded()) setError(message);
       return message;
@@ -647,6 +667,7 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
     trash,
     trashDetail: demoMode ? demoTrashDetail : liveTrashDetail,
     trashLoading: demoMode ? false : trashLoading,
+    trashLoaded: demoMode ? true : trashLoaded,
     onSelectSecret: selectSecret,
     onClearSelection: useCallback(() => {
       setSelectedId(null);
@@ -714,6 +735,11 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
           if (cached) setLiveTrash(cached);
           return;
         }
+        // 在线也先铺缓存（已有内容时不再铺，避免把新结果盖回旧快照）
+        if (!trashLoadedRef.current) {
+          const cached = await loadOfflineTrash(current, offlineCacheKeyRef.current);
+          if (cached) setLiveTrash(cached);
+        }
         const listed = await listTrashedSecrets(fetcherRef.current, current);
         setLiveTrash(listed.items);
         // 后台把列表与内容补进离线快照（不 `await`）：离线时也能列出来并看到内容
@@ -722,6 +748,8 @@ export default function useSecretsManager(options: UseSecretsManagerOptions): Se
         onNotify('error', messageOf(err));
       } finally {
         setTrashLoading(false);
+        trashLoadedRef.current = true;
+        setTrashLoaded(true);
       }
     }, [context, demoMode, onNotify]),
     onSelectTrash: useCallback(
